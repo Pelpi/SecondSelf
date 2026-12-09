@@ -64,8 +64,8 @@ export function ImportPage() {
   const applyDefaults = () => setRows((rs) => rs.map((r) => (r.result?.status === "imported" ? r : { ...r, section: defaults.section, category: defaults.category, tags: [...new Set([...r.tags, ...defaults.tags])] })));
 
   return (
-    <div className="mx-auto max-w-[1200px] px-8 py-8 animate-in">
-      <PageHeader title="Importa" subtitle="Markdown, testo, PDF, Word (.docx), JSON e CSV. Tutto avviene in locale: estrazione, anteprima, metadati e salvataggio come Markdown. Nessuna AI, nessun invio esterno." />
+    <div className="mx-auto max-w-[1200px] px-8 py-8">
+      <PageHeader kicker="Importa" title="L'accettazione" subtitle="Markdown, testo, PDF, Word (.docx), JSON e CSV. Tutto avviene in locale: estrazione, anteprima, metadati e salvataggio come Markdown. Nessuna AI, nessun invio esterno." />
 
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
@@ -76,7 +76,7 @@ export function ImportPage() {
           drag ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
         {busy === "preview" ? <Spinner className="size-6" /> : <Upload className="size-6 text-subtle" />}
         <p className="mt-3 text-[13px] font-medium">Trascina qui i file oppure fai clic per sceglierli</p>
-        <p className="mt-1 text-[12px] text-subtle">{ACCEPT.replaceAll(",", " · ")} — massimo 50 MB per file</p>
+        <p className="mt-1 text-[12px] text-subtle">{ACCEPT.replaceAll(",", ", ")}. Massimo 50 MB per file.</p>
         <input ref={inputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
       </div>
 
@@ -113,7 +113,7 @@ export function ImportPage() {
                     <TypeIcon type={r.type} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-medium">{r.p.filename}</div>
-                      <div className="text-[11px] text-subtle">{r.p.kind.toUpperCase()} · {kb(r.p.size)} · {r.p.chars.toLocaleString("it-IT")} caratteri estratti</div>
+                      <div className="text-[11px] text-subtle">{r.p.kind.toUpperCase()}, {kb(r.p.size)}, {r.p.chars.toLocaleString("it-IT")} caratteri estratti</div>
                     </div>
                     {r.p.duplicate_of && !done && <Badge tone="warn" title="Lo stesso file (hash identico) è già stato importato"><AlertTriangle className="size-3" />Già importato: <Link to={docUrl(r.p.duplicate_of.id)} className="underline" onClick={(e) => e.stopPropagation()}>{r.p.duplicate_of.title}</Link></Badge>}
                     {r.p.warnings.map((w, i) => <Badge key={i} tone="warn" title={w}>{w.length > 40 ? `${w.slice(0, 40)}…` : w}</Badge>)}
@@ -166,7 +166,7 @@ export function ImportPage() {
           </div>
 
           <div className="sticky bottom-0 mt-4 flex items-center justify-between gap-3 border-t border-line bg-bg/90 py-3 backdrop-blur">
-            <span className="text-[12px] text-muted">{selected.length} di {pending.length} file selezionati · gli originali PDF/DOCX/CSV/JSON vanno in <code>99_ASSETS/</code></span>
+            <span className="text-[12px] text-muted">{selected.length} di {pending.length} file selezionati. Gli originali PDF, DOCX, CSV e JSON vanno in <code>99_ASSETS/</code>.</span>
             <div className="flex gap-2">
               {rows.some((r) => r.result?.status === "imported") && <Button variant="ghost" onClick={() => setRows((rs) => rs.filter((r) => r.result?.status !== "imported"))}>Pulisci importati</Button>}
               <Button variant="primary" disabled={!selected.length || !!busy} onClick={commit}>{busy === "commit" ? <Spinner /> : <FileUp className="size-3.5" />} Importa {selected.length || ""}</Button>

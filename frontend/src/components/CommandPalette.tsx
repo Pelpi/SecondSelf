@@ -1,17 +1,29 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowRight, Clock, FileUp, FolderKanban, Hash, Inbox, LayoutDashboard, Library, Network, Plus, Search, Star, X,
+  CalendarClock, Clock, CornerDownLeft, DoorOpen, Feather, FileUp, FolderKanban, Gavel, Hash, Inbox, Library,
+  Lightbulb, Moon, Network, Plus, Search, Settings, Star, Sun, X,
 } from "lucide-react";
 import { api, docUrl, type SearchHit } from "../lib/api";
 import { label, t } from "../lib/i18n";
+import { ROOMS } from "../lib/rooms";
 import { useShell } from "../lib/shell";
+import { useToast } from "../lib/toast";
 import { TypeIcon } from "../lib/types";
+import { dataChanged } from "../lib/useApi";
 import { cn, formatDate, splitHighlights } from "../lib/utils";
-import { Kbd, Spinner, StatusBadge } from "./ui";
+import { Kbd, StatusBadge } from "./ui";
+
+// Index snippets come from the raw Markdown: drop heading marks, checkboxes and bullets for reading.
+const unmark = (t: string) => t
+  .replace(/(^|\s)#{1,6}\s+/g, "$1")
+  .replace(/(^|\s)[-*+]\s+\[[ xX]\]\s+/g, "$1")
+  .replace(/(^|\s)[-*+]\s+(?=\S)/g, "$1")
+  .replace(/\*\*|__/g, "");
 
 export function Snippet({ text }: { text: string }) {
-  return <>{splitHighlights(text).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
+  return <>{splitHighlights(unmark(text)).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
 }
 
 const RECENT_KEY = "ss-recent-searches";
@@ -24,17 +36,19 @@ export const rememberSearch = (q: string) => {
   localStorage.setItem(RECENT_KEY, JSON.stringify([v, ...recentSearches().filter((x) => x !== v)].slice(0, 8)));
 };
 
-interface Item { key: string; group: string; icon: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; run: () => void }
+interface Item { key: string; group: string; icon: ReactNode; title: ReactNode; text: string; sub?: ReactNode; right?: ReactNode; run: () => void }
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({ open, onClose, theme, toggleTheme }: { open: boolean; onClose: () => void; theme: string; toggleTheme: () => void }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [tags, setTags] = useState<{ tag: string; n: number }[]>([]);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState(0);
   const [recent, setRecent] = useState<string[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
   const nav = useNavigate();
-  const { openNew } = useShell();
+  const toast = useToast();
+  const { openNew, openCapture } = useShell();
 
   useEffect(() => {
     if (open) { setQ(""); setHits([]); setTags([]); setSel(0); setRecent(recentSearches()); }
@@ -52,101 +66,137 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => clearTimeout(h);
   }, [q]);
 
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-idx="${sel}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+
   const go = (path: string) => { onClose(); nav(path); };
+  const create = (preset: Parameters<typeof openNew>[0]) => { onClose(); openNew(preset); };
 
   const items = useMemo<Item[]>(() => {
+    const ql = q.trim();
     const actions: Item[] = [
-      { key: "new", group: "Azioni", icon: <Plus className="size-4" />, title: "Nuovo documento", run: () => { onClose(); openNew(); } },
-      { key: "capture", group: "Azioni", icon: <Inbox className="size-4" />, title: "Cattura nell'Inbox", run: () => go("/inbox?capture=1") },
-      { key: "import", group: "Azioni", icon: <FileUp className="size-4" />, title: "Importa file", run: () => go("/import") },
-      { key: "dash", group: "Vai a", icon: <LayoutDashboard className="size-4" />, title: "Dashboard", run: () => go("/") },
-      { key: "lib", group: "Vai a", icon: <Library className="size-4" />, title: "Libreria", run: () => go("/library") },
-      { key: "proj", group: "Vai a", icon: <FolderKanban className="size-4" />, title: "Progetti", run: () => go("/projects") },
-      { key: "graph", group: "Vai a", icon: <Network className="size-4" />, title: "Grafo", run: () => go("/graph") },
-      { key: "fav", group: "Vai a", icon: <Star className="size-4" />, title: "Preferiti", run: () => go("/favorites") },
+      { key: "new", group: "Crea", icon: <Plus className="size-4" />, text: "Nuovo documento", title: "Nuovo documento", right: "", run: () => create(ql ? { title: ql } : undefined) },
+      { key: "new-idea", group: "Crea", icon: <Lightbulb className="size-4" />, text: "Nuova idea", title: "Nuova idea", run: () => create({ type: "idea", title: ql || undefined }) },
+      { key: "new-project", group: "Crea", icon: <FolderKanban className="size-4" />, text: "Nuovo progetto", title: "Nuovo progetto", run: () => create({ type: "project", title: ql || undefined }) },
+      { key: "new-decision", group: "Crea", icon: <Gavel className="size-4" />, text: "Nuova decisione", title: "Nuova decisione", run: () => create({ type: "decision", title: ql || undefined }) },
+      { key: "capture", group: "Crea", icon: <Feather className="size-4" />, text: "Annota nell'Inbox", title: "Annota nell'Inbox", right: "Ctrl J", run: () => { onClose(); openCapture(); } },
+      { key: "import", group: "Crea", icon: <FileUp className="size-4" />, text: "Importa file", title: "Importa file", run: () => go("/import") },
+      { key: "dash", group: "Vai a", icon: <DoorOpen className="size-4" />, text: "Ingresso dashboard", title: "Ingresso", run: () => go("/") },
+      { key: "inbox", group: "Vai a", icon: <Inbox className="size-4" />, text: "Inbox", title: "Inbox", run: () => go("/inbox") },
+      { key: "lib", group: "Vai a", icon: <Library className="size-4" />, text: "Libreria archivio", title: "Libreria", run: () => go("/library") },
+      { key: "proj", group: "Vai a", icon: <FolderKanban className="size-4" />, text: "Progetti laboratorio", title: "Progetti", run: () => go("/projects") },
+      { key: "graph", group: "Vai a", icon: <Network className="size-4" />, text: "Grafo della conoscenza mappa", title: "Grafo", run: () => go("/graph") },
+      { key: "time", group: "Vai a", icon: <CalendarClock className="size-4" />, text: "Cronologia timeline", title: "Cronologia", run: () => go("/timeline") },
+      { key: "fav", group: "Vai a", icon: <Star className="size-4" />, text: "Preferiti", title: "Preferiti", run: () => go("/favorites") },
+      ...ROOMS.filter((r) => r.key !== "archive" && r.key !== "workshop").map((r) => ({
+        key: `room-${r.key}`, group: "Vai a", text: `${r.plain} ${r.name}`,
+        icon: <span className="mx-[5px] block size-[7px] rounded-full" style={{ background: r.hue }} />,
+        title: <span>{r.plain} <span className="text-subtle">{r.name}</span></span>, run: () => go(r.to),
+      })),
+      { key: "settings", group: "Vai a", icon: <Settings className="size-4" />, text: "Impostazioni", title: "Impostazioni", run: () => go("/settings") },
+      { key: "theme", group: "Preferenze", icon: theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />, text: "Tema chiaro scuro", title: theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro", run: () => { toggleTheme(); onClose(); } },
     ];
-    const ql = q.trim().toLowerCase();
     if (!ql) {
       return [
-        ...recent.map((r) => ({ key: `r:${r}`, group: "Ricerche recenti", icon: <Clock className="size-4" />, title: r, run: () => setQ(r) })),
+        ...recent.map((r) => ({ key: `r:${r}`, group: "Ricerche recenti", icon: <Clock className="size-4" />, text: r, title: r, run: () => setQ(r) })),
         ...actions,
       ];
     }
+    const low = ql.toLowerCase();
     const out: Item[] = hits.map((h) => ({
-      key: h.path, group: "Documenti",
+      key: h.path, group: "Documenti", text: h.title,
       icon: <TypeIcon type={h.type} size="sm" />,
       title: <span className="flex items-center gap-2"><span className="truncate font-medium">{h.title}</span><span className="text-[11px] text-subtle">{label.type(h.type)}</span><StatusBadge value={h.status} />{!!h.archived && <span className="text-[11px] text-subtle">archiviato</span>}</span>,
       sub: <Snippet text={h.snippet} />,
-      right: formatDate(h.updated),
+      right: <span className="font-mono text-[10.5px]">{formatDate(h.updated)}</span>,
       run: () => { rememberSearch(q); go(docUrl(h.id)); },
     }));
     for (const tg of tags) out.push({
-      key: `t:${tg.tag}`, group: "Tag", icon: <Hash className="size-4" />, title: `#${tg.tag}`, right: `${tg.n}`,
+      key: `t:${tg.tag}`, group: "Tag", icon: <Hash className="size-4" />, text: tg.tag, title: `#${tg.tag}`, right: `${tg.n}`,
       run: () => { rememberSearch(q); go(`/library?tag=${encodeURIComponent(tg.tag)}`); },
     });
-    out.push({ key: "all", group: "Ricerca", icon: <Search className="size-4" />, title: `Tutti i risultati per “${q}”`, right: "Ctrl Invio",
-      run: () => { rememberSearch(q); go(`/search?q=${encodeURIComponent(q)}`); } });
-    out.push(...actions.filter((a) => String(a.title).toLowerCase().includes(ql)));
+    out.push({ key: "all", group: "Ricerca", icon: <Search className="size-4" />, text: ql, title: `Tutti i risultati per “${ql}”`, right: "Ctrl Invio",
+      run: () => { rememberSearch(q); go(`/search?q=${encodeURIComponent(ql)}`); } });
+    out.push({
+      key: "quick-capture", group: "Crea", icon: <Feather className="size-4" />, text: ql,
+      title: <span>Annota “<span className="font-medium">{ql.length > 60 ? `${ql.slice(0, 60)}…` : ql}</span>” nell'Inbox</span>,
+      run: async () => {
+        try {
+          const d = await api.capture({ text: ql, kind: "note" });
+          dataChanged(); onClose();
+          toast({ tone: "ok", text: "Annotato nell'Inbox", action: { label: "Rivedi", run: () => nav(`/inbox?item=${encodeURIComponent(d.id)}`) } });
+        } catch (e) { toast({ tone: "error", text: e instanceof Error ? e.message : String(e) }); }
+      },
+    });
+    out.push(...actions.filter((a) => a.text.toLowerCase().includes(low) || (a.group === "Crea" && a.key.startsWith("new"))));
     return out;
-  }, [q, hits, tags, recent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, hits, tags, recent, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!open) return null;
   let lastGroup = "";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 pt-[12vh] backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div className="animate-in w-[680px] max-w-[94vw] overflow-hidden rounded-xl border border-line-strong bg-surface shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 border-b border-line px-4">
-          <Search className="size-4 text-subtle" />
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
-              else if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, items.length - 1)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-              else if (e.key === "Enter") {
-                e.preventDefault();
-                if ((e.ctrlKey || e.metaKey) && q.trim()) { rememberSearch(q); go(`/search?q=${encodeURIComponent(q)}`); }
-                else items[sel]?.run();
-              }
-            }}
-            placeholder={t().common.searchPlaceholder}
-            aria-label="Cerca"
-            className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-subtle"
-          />
-          {loading && <Spinner />}
-          {q && <button onClick={() => setQ("")} className="text-subtle hover:text-fg cursor-pointer" aria-label="Svuota"><X className="size-4" /></button>}
-        </div>
-        <div className="max-h-[58vh] overflow-y-auto py-1">
-          {q && !loading && hits.length === 0 && <div className="px-4 py-6 text-center text-[13px] text-subtle">Nessun documento per “{q}”.</div>}
-          {items.map((it, i) => {
-            const header = it.group !== lastGroup ? it.group : null;
-            lastGroup = it.group;
-            return (
-              <div key={it.key}>
-                {header && <div className="px-4 pt-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-subtle">{header}</div>}
-                <button
-                  onMouseEnter={() => setSel(i)}
-                  onClick={it.run}
-                  className={cn("flex w-full items-start gap-3 px-4 py-2 text-left cursor-pointer", i === sel && "bg-elevated")}
-                >
-                  <span className="mt-0.5 shrink-0 text-subtle">{it.icon}</span>
-                  <div className="min-w-0 flex-1 text-[13px]">
-                    <div className="truncate">{it.title}</div>
-                    {it.sub && <p className="mt-0.5 line-clamp-2 text-[12px] text-muted">{it.sub}</p>}
+    <AnimatePresence>
+      {open && (
+        <motion.div key="palette" className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 pt-[11vh] backdrop-blur-[3px]" onMouseDown={onClose}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+          <motion.div role="dialog" aria-modal="true" aria-label="Cerca e comandi"
+            className="w-[700px] max-w-[94vw] overflow-hidden rounded-[10px] border border-line-strong bg-surface shadow-[0_40px_100px_-30px_rgb(0_0_0/0.6)]"
+            onMouseDown={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, y: -10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.99 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+            <div className="lamp flex items-center gap-3 border-b border-line px-5">
+              <Search className="size-4 text-accent" />
+              <input
+                autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onClose();
+                  else if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, items.length - 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
+                  else if (e.key === "Enter") {
+                    e.preventDefault();
+                    if ((e.ctrlKey || e.metaKey) && q.trim()) { rememberSearch(q); go(`/search?q=${encodeURIComponent(q.trim())}`); }
+                    else items[sel]?.run();
+                  }
+                }}
+                placeholder={t().common.searchPlaceholder} aria-label="Cerca documenti o comandi"
+                role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={`pal-${sel}`}
+                className="font-display h-14 flex-1 bg-transparent text-[22px] outline-none placeholder:text-subtle/80"
+              />
+              {loading && <span className="loading-line h-px w-10" />}
+              {q && <button onClick={() => setQ("")} className="text-subtle hover:text-fg cursor-pointer" aria-label="Svuota"><X className="size-4" /></button>}
+            </div>
+            <div ref={listRef} id="palette-list" role="listbox" className="max-h-[56vh] overflow-y-auto py-1.5">
+              {q && !loading && hits.length === 0 && <div className="font-read px-5 py-4 text-[14px] italic text-subtle">Nessun documento per “{q}”. Puoi annotarlo o crearlo qui sotto.</div>}
+              {items.map((it, i) => {
+                const header = it.group !== lastGroup ? it.group : null;
+                lastGroup = it.group;
+                return (
+                  <div key={it.key}>
+                    {header && <div className="font-display px-5 pt-3 pb-1 text-[14px] italic text-subtle">{header}</div>}
+                    <motion.button
+                      id={`pal-${i}`} data-idx={i} role="option" aria-selected={i === sel}
+                      initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.018, duration: 0.2 }}
+                      onMouseMove={() => sel !== i && setSel(i)} onClick={it.run}
+                      className={cn("relative flex w-full items-start gap-3 px-5 py-2 text-left cursor-pointer", i === sel && "bg-elevated")}>
+                      {i === sel && <span className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-accent" />}
+                      <span className="mt-0.5 shrink-0 text-subtle">{it.icon}</span>
+                      <div className="min-w-0 flex-1 text-[13.5px]">
+                        <div className="truncate">{it.title}</div>
+                        {it.sub && <p className="mt-0.5 line-clamp-2 text-[12px] text-muted">{it.sub}</p>}
+                      </div>
+                      {it.right ? <span className="shrink-0 text-[11px] text-subtle">{it.right}</span> : i === sel ? <CornerDownLeft className="size-3.5 shrink-0 text-subtle" /> : null}
+                    </motion.button>
                   </div>
-                  {it.right ? <span className="shrink-0 text-[11px] text-subtle">{it.right}</span> : i === sel ? <ArrowRight className="size-3.5 shrink-0 text-subtle" /> : null}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex items-center gap-3 border-t border-line px-4 h-9 text-[11px] text-subtle">
-          <span><Kbd>↑↓</Kbd> naviga</span><span><Kbd>Invio</Kbd> apri</span><span><Kbd>Ctrl Invio</Kbd> tutti i risultati</span><span><Kbd>Esc</Kbd> chiudi</span>
-        </div>
-      </div>
-    </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-4 border-t border-line px-5 h-9 text-[11px] text-subtle">
+              <span><Kbd>↑↓</Kbd> scegli</span><span><Kbd>Invio</Kbd> apri</span><span><Kbd>Ctrl Invio</Kbd> tutti i risultati</span><span className="ml-auto"><Kbd>Esc</Kbd> chiudi</span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

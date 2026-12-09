@@ -175,8 +175,8 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                 section: Optional[str] = None, favorite: bool = False, archived: str = "exclude",
                 date_field: str = "updated", date_from: Optional[str] = None, date_to: Optional[str] = None,
                 sort: str = "updated", limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0),
-                include_inbox: bool = False):
-        f = dict(type=type, tag=tag, category=category, section=section, favorite=favorite,
+                include_inbox: bool = False, confidence: Optional[str] = None):
+        f = dict(type=type, tag=tag, category=category, section=section, favorite=favorite, confidence=confidence,
                  archived=archived, date_field=date_field, date_from=date_from, date_to=date_to,
                  exclude_inbox=not include_inbox)
         ix = get_rt().index

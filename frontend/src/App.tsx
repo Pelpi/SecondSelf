@@ -1,78 +1,115 @@
-import { useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { MotionConfig, motion } from "motion/react";
 import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
 import { CommandPalette } from "./components/CommandPalette";
+import { CaptureDialog } from "./components/CaptureDialog";
 import { NewDocDialog, type NewDocPreset } from "./components/NewDocDialog";
-import { ShellCtx } from "./lib/shell";
+import { Loading } from "./components/ui";
+import { ShellCtx, type Crumb } from "./lib/shell";
+import { ToastProvider } from "./lib/toast";
+import { cn } from "./lib/utils";
 import { Dashboard } from "./pages/Dashboard";
-import { Identity } from "./pages/Identity";
-import { LibraryPageView } from "./pages/Library";
-import { Projects } from "./pages/Projects";
-import { Timeline } from "./pages/Timeline";
-import { Inbox } from "./pages/Inbox";
-import { GraphPage } from "./pages/Graph";
-import { ImportPage } from "./pages/Import";
-import { Onboarding } from "./pages/Onboarding";
-import { PhaseNotice } from "./pages/PhaseNotice";
-import { SettingsPage } from "./pages/Settings";
-import { DocumentPage } from "./pages/Document";
-import { SearchPage } from "./pages/Search";
+
+// Every page but the entrance is loaded on demand (the 3D scenes are split out further).
+const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, key: K) => // eslint-disable-line @typescript-eslint/no-explicit-any
+  lazy(() => load().then((m) => ({ default: m[key] })));
+const Identity = named(() => import("./pages/Identity"), "Identity");
+const LibraryPageView = named(() => import("./pages/Library"), "LibraryPageView");
+const Projects = named(() => import("./pages/Projects"), "Projects");
+const Timeline = named(() => import("./pages/Timeline"), "Timeline");
+const Inbox = named(() => import("./pages/Inbox"), "Inbox");
+const GraphPage = named(() => import("./pages/Graph"), "GraphPage");
+const ImportPage = named(() => import("./pages/Import"), "ImportPage");
+const Onboarding = named(() => import("./pages/Onboarding"), "Onboarding");
+const PhaseNotice = named(() => import("./pages/PhaseNotice"), "PhaseNotice");
+const SettingsPage = named(() => import("./pages/Settings"), "SettingsPage");
+const DocumentPage = named(() => import("./pages/Document"), "DocumentPage");
+const SearchPage = named(() => import("./pages/Search"), "SearchPage");
 
 function useTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ss-theme") ?? "dark");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("ss-theme", theme);
+    window.dispatchEvent(new Event("ss:theme"));
   }, [theme]);
   return { theme, toggle: () => setTheme((t) => (t === "dark" ? "light" : "dark")) };
 }
 
 export function App() {
   const { theme, toggle } = useTheme();
+  const loc = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [newPreset, setNewPreset] = useState<NewDocPreset | null>(null);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("ss-sidebar") === "collapsed" || window.innerWidth < 900);
+  const [focus, setFocus] = useState(false);
+  const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("ss-sidebar") === "collapsed" || window.innerWidth < 1000);
 
   useEffect(() => { localStorage.setItem("ss-sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
+  useEffect(() => { if (!loc.pathname.startsWith("/doc/")) setFocus(false); }, [loc.pathname]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen((o) => !o); }
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); setCollapsed((c) => !c); }
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen((o) => !o); }
+      else if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); setSearchOpen(false); setCaptureOpen(true); }
+      else if (mod && e.key === "\\") { e.preventDefault(); setCollapsed((c) => !c); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const openNew = useCallback((p?: NewDocPreset) => setNewPreset(p ?? {}), []);
+  const shell = {
+    openNew, openSearch: () => setSearchOpen(true), openCapture: () => setCaptureOpen(true),
+    focus, setFocus, setCrumbs,
+  };
+  const isDoc = loc.pathname.startsWith("/doc/");
+
   return (
-    <ShellCtx.Provider value={{ openNew: (p) => setNewPreset(p ?? {}), openSearch: () => setSearchOpen(true) }}>
-      <div className="flex h-full">
-        <Sidebar theme={theme} toggleTheme={toggle} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
-        <main className="min-w-0 flex-1 overflow-y-auto">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/inbox" element={<Inbox />} />
-            <Route path="/library" element={<LibraryPageView />} />
-            <Route path="/favorites" element={<LibraryPageView fixedView="favorites" />} />
-            <Route path="/projects" element={<Projects />} />
-            <Route path="/graph" element={<GraphPage />} />
-            <Route path="/timeline" element={<Timeline />} />
-            <Route path="/identity" element={<Identity />} />
-            <Route path="/import" element={<ImportPage />} />
-            <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/assistant" element={<PhaseNotice which="assistant" />} />
-            <Route path="/settings" element={<SettingsPage theme={theme} toggleTheme={toggle} />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/doc/:id" element={<DocumentPage />} />
-            {/* Phase 1 addresses keep working */}
-            <Route path="/knowledge" element={<Navigate to="/library" replace />} />
-            <Route path="/ideas" element={<Navigate to="/library?view=type&type=idea" replace />} />
-            <Route path="/relationships" element={<Navigate to="/library?view=type&type=person" replace />} />
-            <Route path="*" element={<div className="p-10 text-muted">Pagina non trovata.</div>} />
-          </Routes>
-        </main>
-      </div>
-      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <NewDocDialog preset={newPreset} onClose={() => setNewPreset(null)} />
-    </ShellCtx.Provider>
+    <MotionConfig reducedMotion="user">
+      <ToastProvider>
+        <ShellCtx.Provider value={shell}>
+          <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded focus:bg-surface focus:px-3 focus:py-2">Vai al contenuto</a>
+          <div className="flex h-full">
+            {!focus && <Sidebar theme={theme} toggleTheme={toggle} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />}
+            <main id="main" className={cn("relative min-w-0 flex-1 overflow-y-auto", focus && "bg-bg")}>
+              {!focus && <TopBar crumbs={crumbs} />}
+              <Suspense fallback={<Loading />}>
+                <motion.div key={isDoc ? "doc" : loc.pathname} className="min-h-[calc(100%-3rem)]"
+                  initial={isDoc ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
+                  <Routes location={loc}>
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/inbox" element={<Inbox />} />
+                    <Route path="/library" element={<LibraryPageView />} />
+                    <Route path="/favorites" element={<LibraryPageView fixedView="favorites" />} />
+                    <Route path="/projects" element={<Projects />} />
+                    <Route path="/graph" element={<GraphPage />} />
+                    <Route path="/timeline" element={<Timeline />} />
+                    <Route path="/identity" element={<Identity />} />
+                    <Route path="/import" element={<ImportPage />} />
+                    <Route path="/onboarding" element={<Onboarding />} />
+                    <Route path="/assistant" element={<PhaseNotice which="assistant" />} />
+                    <Route path="/settings" element={<SettingsPage theme={theme} toggleTheme={toggle} />} />
+                    <Route path="/search" element={<SearchPage />} />
+                    <Route path="/doc/:id" element={<DocumentPage />} />
+                    {/* Phase 1 addresses keep working */}
+                    <Route path="/knowledge" element={<Navigate to="/library" replace />} />
+                    <Route path="/ideas" element={<Navigate to="/library?room=ideas" replace />} />
+                    <Route path="/relationships" element={<Navigate to="/library?type=person" replace />} />
+                    <Route path="*" element={<div className="px-8 py-16 font-display text-[28px] text-muted">Questa pagina non esiste.</div>} />
+                  </Routes>
+                </motion.div>
+              </Suspense>
+            </main>
+          </div>
+          <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} theme={theme} toggleTheme={toggle} />
+          <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} />
+          <NewDocDialog preset={newPreset} onClose={() => setNewPreset(null)} />
+        </ShellCtx.Provider>
+      </ToastProvider>
+    </MotionConfig>
   );
 }

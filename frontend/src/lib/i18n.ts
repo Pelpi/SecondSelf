@@ -3,7 +3,7 @@
 
 const it = {
   nav: {
-    dashboard: "Dashboard", identity: "La mia identità", library: "Libreria", projects: "Progetti",
+    dashboard: "Ingresso", identity: "La mia identità", library: "Libreria", projects: "Progetti",
     timeline: "Cronologia", graph: "Grafo", favorites: "Preferiti", inbox: "Inbox",
     import: "Importa", onboarding: "Primi passi", assistant: "Assistente AI", settings: "Impostazioni",
   },

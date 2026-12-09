@@ -11,11 +11,11 @@ const content = {
 export function PhaseNotice({ which }: { which: keyof typeof content }) {
   const c = content[which];
   return (
-    <div className="mx-auto max-w-2xl px-8 py-24 text-center animate-in">
-      <c.icon className="mx-auto size-8 text-subtle" strokeWidth={1.5} />
-      <h1 className="mt-4 text-lg font-semibold">{c.title}</h1>
-      <p className="mt-1 text-[12px] uppercase tracking-wider text-accent">Non ancora disponibile · {t().common.phase3}</p>
-      <p className="mt-4 text-[13px] leading-relaxed text-muted">{c.text}</p>
+    <div className="mx-auto max-w-2xl px-8 py-24 text-center">
+      <c.icon className="mx-auto size-8 text-subtle" strokeWidth={1.25} />
+      <h1 className="font-display mt-5 text-[44px] leading-none">{c.title}</h1>
+      <p className="mt-3 text-[13px] text-accent">Non ancora disponibile: arriva con la {t().common.phase3}.</p>
+      <p className="font-read mt-6 text-[17px] leading-relaxed text-muted">{c.text}</p>
     </div>
   );
 }

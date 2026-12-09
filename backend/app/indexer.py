@@ -374,6 +374,7 @@ class Index:
         self._in(f"{a}type", split(f.get("type")), where, params)
         self._in(f"{a}status", split(f.get("status")), where, params)
         self._in(f"{a}inbox_status", split(f.get("inbox_status")), where, params)
+        self._in(f"{a}confidence", split(f.get("confidence")), where, params)
         if f.get("category"):
             where.append(f"{a}category=? COLLATE NOCASE"); params.append(f["category"])
         for tag in split(f.get("tag")):  # every selected tag must be present
@@ -422,6 +423,8 @@ class Index:
                                      f"GROUP BY lower(category) ORDER BY n DESC", p),
             "tags": self._rows(f"SELECT t.tag AS key, count(*) AS n FROM tags t WHERE t.path IN "
                                f"(SELECT path FROM documents{where}) GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT 300", p),
+            "confidences": self._rows(f"SELECT confidence AS key, count(*) AS n FROM documents{where} "
+                                      f"GROUP BY confidence ORDER BY n DESC", p),
         }
 
     # -- links ----------------------------------------------------------------------

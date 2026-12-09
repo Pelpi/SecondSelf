@@ -107,7 +107,29 @@ graph / dashboard queries 5–80 ms.
 * **shadcn/ui style without the CLI runtime** — primitives live in `frontend/src/components/ui.tsx` with the same conventions; Radix-based shadcn components can be added later when a component really needs them (dialogs with focus traps, menus).
 * **Backend dependencies**: fastapi, uvicorn, pydantic, PyYAML, pypdf (PDF text), python-multipart (uploads).
 * **Frontend dependencies** beyond React/Vite/Tailwind: react-router, react-markdown + remark-gfm,
-  lucide-react, @xyflow/react (graph).
+  lucide-react, @xyflow/react (2D graph), motion (transitions), three + @react-three/fiber +
+  @react-three/drei (3D scenes), @fontsource (fonts bundled locally: no font CDN).
 * **Graph layout**: a small deterministic force layout in the browser instead of a layout library
   (dagre/elk) — same positions on every load, no extra dependency; good up to a few hundred nodes.
 * **No list virtualization library**: the Library loads 60 items per page progressively.
+
+## 6. Visual identity layer ("the personal library")
+
+A presentation layer on top of Phase 2; the backend, the API and the Markdown format are unchanged
+(the only backend addition is a `confidence` filter/facet on `/api/library`).
+
+* **Rooms** (`frontend/src/lib/rooms.ts`) group document types into six rooms with a name, a colour
+  token and a destination. They are a *view*: nothing about rooms is stored in the vault.
+* **Tokens**: colours, fonts and radii are CSS variables in `index.css` (dark and light theme).
+  Fonts: Instrument Serif (display), Newsreader (reading), Geist and Geist Mono (interface, data).
+* **3D is optional and lazy.** `three/KnowledgeCore.tsx` (Ingresso) and `three/Graph3D.tsx` (Grafo →
+  Spazio) are separate chunks loaded with `React.lazy` only when WebGL is available. Without WebGL,
+  or with reduced motion / power saving, the Ingresso shows an SVG drawing of the same data and the
+  graph stays 2D. Render loops pause when the scene is off screen or the tab is hidden.
+* **Every visual element is derived from the index**: volume counts, arcs between rooms, graph
+  nodes and edges, "related on the same shelf" (shared tags). Nothing is decorative data.
+* **Transitions**: route changes use the View Transitions API through react-router (the document
+  title morphs from list to page); component motion uses `motion`, and both honour
+  `prefers-reduced-motion`.
+* **Code splitting**: every page is its own chunk. Entry ≈ 500 kB (React, router, motion, UI);
+  three.js ≈ 925 kB, loaded only by the 3D scenes; React Flow ≈ 190 kB, only on the graph.

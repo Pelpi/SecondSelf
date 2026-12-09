@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useApi, dataChanged } from "../lib/useApi";
 import { relativeTime } from "../lib/utils";
-import { Badge, Button, Card, PageHeader, Spinner } from "../components/ui";
+import { Badge, Button, Card, Loading, PageHeader } from "../components/ui";
 
 function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) {
   return (
@@ -21,12 +21,12 @@ export function SettingsPage({ theme, toggleTheme }: { theme: string; toggleThem
     setBusy(what);
     try { await (what === "scan" ? api.scan() : api.rebuild()); await reload(); dataChanged(); } finally { setBusy(null); }
   }, [reload]);
-  if (!s) return <div className="py-16 flex justify-center"><Spinner /></div>;
+  if (!s) return <div className="py-16"><Loading /></div>;
   const problems = s.conflicts.length + s.errors.length + s.duplicate_ids.length;
 
   return (
-    <div className="mx-auto max-w-4xl px-8 py-8 animate-in space-y-5">
-      <PageHeader title="Impostazioni" subtitle="Archiviazione, indicizzazione, sincronizzazione e privacy." />
+    <div className="mx-auto max-w-4xl space-y-5 px-8 py-8">
+      <PageHeader kicker="Impostazioni" title="La sala macchine" subtitle="Archiviazione, indicizzazione, sincronizzazione e privacy." />
 
       <Card title="Archiviazione">
         <Row k="Vault (sincronizzata)" v={s.vault_dir} mono />
@@ -46,7 +46,7 @@ export function SettingsPage({ theme, toggleTheme }: { theme: string; toggleThem
       }>
         <Row k="Stato" v={<span className="flex items-center gap-1.5">{problems ? <AlertTriangle className="size-3.5 text-warn" /> : <CheckCircle2 className="size-3.5 text-ok" />}{problems ? `${problems} elementi da verificare` : "Tutto in ordine"}</span>} />
         <Row k="File indicizzati" v={s.documents} />
-        <Row k="Ultima scansione" v={`${relativeTime(s.index.last_scan_at)} · ${s.index.last_scan_ms ?? "—"} ms · ${s.index.last_changes} modifiche`} />
+        <Row k="Ultima scansione" v={`${relativeTime(s.index.last_scan_at)}, in ${s.index.last_scan_ms ?? "—"} ms, ${s.index.last_changes} modifiche`} />
         <Row k="Controllo modifiche esterne" v={`ogni ${s.scan_interval} s`} />
         {s.conflicts.length > 0 && (
           <div className="px-4 py-3 border-t border-line">
@@ -70,7 +70,7 @@ export function SettingsPage({ theme, toggleTheme }: { theme: string; toggleThem
       </Card>
 
       <Card title="Aspetto e lingua">
-        <Row k="Tema" v={<Button size="sm" onClick={toggleTheme}>{theme === "dark" ? "Scuro → passa a chiaro" : "Chiaro → passa a scuro"}</Button>} />
+        <Row k={`Tema: ${theme === "dark" ? "scuro" : "chiaro"}`} v={<Button size="sm" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</Button>} />
         <Row k="Lingua" v="Italiano (l'interfaccia è predisposta per altre lingue)" />
       </Card>
 

@@ -32,8 +32,8 @@ export function Onboarding() {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl px-8 py-8 animate-in">
-      <PageHeader title="Primi passi" subtitle="Facoltativo. Scegli quali bozze creare: ogni documento nasce con certezza “Da verificare” e nessun dettaglio personale viene inventato. Puoi tornare qui quando vuoi." />
+    <div className="mx-auto max-w-4xl px-8 py-8">
+      <PageHeader kicker="Primi passi" title="Prepara gli scaffali" subtitle="Facoltativo. Scegli quali bozze creare: ogni documento nasce con certezza “Da verificare” e nessun dettaglio personale viene inventato. Puoi tornare qui quando vuoi." />
       {created.length > 0 && (
         <div className="mb-5 flex items-center gap-2 rounded-md border border-ok/30 bg-ok/5 px-3 py-2 text-[13px] text-ok">
           <CheckCircle2 className="size-4" /> {created.length} bozze create. Aprile per confermare, correggere o eliminare il contenuto.
@@ -41,7 +41,7 @@ export function Onboarding() {
       )}
       {groups.map(([key, title, items]) => (
         <section key={key} className="mb-8">
-          <h2 className="mb-3 text-[12px] font-medium uppercase tracking-wider text-subtle">{title}</h2>
+          <h2 className="font-display mb-3 text-[24px] leading-none">{title}</h2>
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
             {items.map((c) => (
               <div key={c.key} className={cn("border-b border-line last:border-0", c.exists && "bg-elevated/30")}>
@@ -50,9 +50,9 @@ export function Onboarding() {
                   <TypeIcon type={c.type} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-medium">{c.title}</div>
-                    <div className="text-[11px] text-subtle">{label.type(c.type)} · {c.folder} · {c.description}</div>
+                    <div className="text-[11px] text-subtle">{label.type(c.type)} in {c.folder}. {c.description}</div>
                   </div>
-                  {c.exists ? <Link to={docUrl(c.key)}><Badge tone="ok">Già presente · apri</Badge></Link>
+                  {c.exists ? <Link to={docUrl(c.key)}><Badge tone="ok">Già presente, apri</Badge></Link>
                     : <button onClick={() => setOpen(open === c.key ? null : c.key)} className="text-[12px] text-subtle hover:text-fg cursor-pointer">{open === c.key ? "Chiudi" : "Anteprima"}</button>}
                 </div>
                 {open === c.key && <pre className="mx-4 mb-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-line bg-bg/40 p-3 font-mono text-[12px] text-muted">{c.preview}</pre>}

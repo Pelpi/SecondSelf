@@ -19,6 +19,37 @@ function resolveVault(href: string, docPath?: string): string | null {
   return parts.join("/");
 }
 
+/** Anchor id for a heading; the table of contents and the rendered heading must agree. */
+export function slugify(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sezione";
+}
+
+export interface Heading { level: 2 | 3; text: string; id: string }
+
+/** The h2/h3 headings of a Markdown text, outside code blocks, with unique ids. */
+export function headingsOf(md: string): Heading[] {
+  const out: Heading[] = [];
+  const seen = new Map<string, number>();
+  let fence = false;
+  for (const line of md.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+    const m = !fence && /^(#{2,3})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (!m) continue;
+    const text = m[2].replace(WIKI, (_x, t: string, l?: string) => (l ?? t)).replace(/[*_`]/g, "");
+    const base = slugify(text);
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    out.push({ level: m[1].length as 2 | 3, text, id: n > 1 ? `${base}-${n}` : base });
+  }
+  return out;
+}
+
+const plainText = (node: unknown): string =>
+  typeof node === "string" || typeof node === "number" ? String(node)
+    : Array.isArray(node) ? node.map(plainText).join("")
+      : node && typeof node === "object" && "props" in node ? plainText((node as { props: { children?: unknown } }).props.children) : "";
+
 // The list item knows its source line; the checkbox inside it reads it from here.
 const LineCtx = createContext<number>(-1);
 
@@ -29,6 +60,14 @@ const LineCtx = createContext<number>(-1);
 export function Markdown({ text, docPath, onToggleTask, lineOffset = 0 }: {
   text: string; docPath?: string; onToggleTask?: (line: number, done: boolean) => void; lineOffset?: number;
 }) {
+  // Same numbering as headingsOf, so anchors from the table of contents land on the right heading.
+  const seen = new Map<string, number>();
+  const anchor = (children: unknown) => {
+    const base = slugify(plainText(children));
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n > 1 ? `${base}-${n}` : base;
+  };
   return (
     <div className="prose-doc">
       <ReactMarkdown
@@ -47,6 +86,8 @@ export function Markdown({ text, docPath, onToggleTask, lineOffset = 0 }: {
               ? <img src={`/api/assets?path=${encodeURIComponent(vault)}`} alt={alt ?? ""} className="max-w-full rounded-md border border-line" />
               : <span className="text-subtle">[immagine esterna non caricata: {alt}]</span>;
           },
+          h2: ({ node: _n, children, ...rest }) => <h2 id={anchor(children)} {...rest}>{children}</h2>,
+          h3: ({ node: _n, children, ...rest }) => <h3 id={anchor(children)} {...rest}>{children}</h3>,
           li: ({ node, children, ...rest }) => (
             <LineCtx.Provider value={(node?.position?.start.line ?? 0) - 1 - lineOffset}>
               <li {...rest}>{children}</li>

@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Background, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow,
   type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ExternalLink, Network, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, ExternalLink, Network, Waypoints, X } from "lucide-react";
 import { api, docUrl, type GraphData } from "../lib/api";
 import { label } from "../lib/i18n";
 import { TypeIcon, typeStyle } from "../lib/types";
 import { useDataChanged } from "../lib/useApi";
 import { cn } from "../lib/utils";
-import { Button, Empty, Input, Loading, PageHeader } from "../components/ui";
+import { cssColor } from "../lib/rooms";
+import { hasWebGL } from "../lib/webgl";
+import { Button, Empty, Input, Loading, PageHeader, Segmented } from "../components/ui";
+
+const Graph3D = lazy(() => import("../three/Graph3D"));
+type Mode = "2d" | "3d";
 
 type GNode = GraphData["nodes"][number];
 type NodeData = { doc: GNode; degree: number; dim: boolean; focus: boolean };
@@ -75,7 +80,7 @@ function DocNode({ data, selected }: NodeProps<Node<NodeData>>) {
 }
 const nodeTypes = { doc: DocNode };
 
-function GraphCanvas({ data }: { data: GraphData }) {
+function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
   const nav = useNavigate();
   const { fitView, setCenter, getNode } = useReactFlow();
   const [selected, setSelected] = useState<string | null>(null);
@@ -102,6 +107,8 @@ function GraphCanvas({ data }: { data: GraphData }) {
 
   const nodes: Node<NodeData>[] = visibleNodes.map((d) => ({
     id: d.id, type: "doc", position: positions.get(d.id) ?? { x: 0, y: 0 }, selected: d.id === selected,
+    // nodes are rebuilt every render (controlled, no onNodesChange): an initial size lets the minimap draw them
+    initialWidth: 150, initialHeight: 26,
     data: { doc: d, degree: degree.get(d.id) ?? 0, dim: neighbors ? !neighbors.has(d.id) : !!match && !d.title.toLowerCase().includes(match), focus: !!match && d.title.toLowerCase().includes(match) },
   }));
   const edges: Edge[] = visibleEdges.map((e) => {
@@ -116,12 +123,26 @@ function GraphCanvas({ data }: { data: GraphData }) {
     };
   });
 
-  useEffect(() => { const h = setTimeout(() => fitView({ padding: 0.15, duration: 300 }), 50); return () => clearTimeout(h); }, [visibleNodes.length, fitView]);
+  useEffect(() => {
+    if (mode !== "2d") return;
+    const h = setTimeout(() => fitView({ padding: 0.15, duration: 300 }), 50);
+    return () => clearTimeout(h);
+  }, [visibleNodes.length, fitView, mode]);
   const focusFirst = () => {
     const hit = visibleNodes.find((n) => n.title.toLowerCase().includes(match));
-    const node = hit && getNode(hit.id);
-    if (hit && node) { setSelected(hit.id); setCenter(node.position.x + 60, node.position.y, { zoom: 1.3, duration: 400 }); }
+    if (!hit) return;
+    setSelected(hit.id);
+    const node = mode === "2d" && getNode(hit.id);
+    if (node) setCenter(node.position.x + 60, node.position.y, { zoom: 1.3, duration: 400 });
   };
+  const minimapColor = useMemo(() => {
+    const cache = new Map<string, string>();
+    return (type: string | null) => {
+      const k = type ?? "";
+      if (!cache.has(k)) cache.set(k, cssColor(typeStyle(type).hue));
+      return cache.get(k)!;
+    };
+  }, []);
 
   const types = [...new Set(data.nodes.map((n) => n.type ?? ""))].sort();
   const sel = selected ? data.nodes.find((n) => n.id === selected) : null;
@@ -130,6 +151,12 @@ function GraphCanvas({ data }: { data: GraphData }) {
 
   return (
     <div className="relative h-full">
+      {mode === "3d" ? (
+        <Suspense fallback={<div className="grid h-full place-items-center"><Loading label="Preparo lo spazio" /></div>}>
+          <Graph3D nodes={visibleNodes} edges={visibleEdges} degree={degree} selected={selected} neighbours={neighbors} match={match}
+            onSelect={setSelected} onOpen={(id) => nav(docUrl(id))} />
+        </Suspense>
+      ) : (
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={0.1} maxZoom={2.5} fitView
         nodesConnectable={false} onlyRenderVisibleElements proOptions={{ hideAttribution: true }}
         onNodeClick={(_, n) => setSelected(n.id === selected ? null : n.id)}
@@ -137,36 +164,38 @@ function GraphCanvas({ data }: { data: GraphData }) {
         onPaneClick={() => setSelected(null)}>
         <Background gap={24} size={1} color="var(--border)" />
         <Controls showInteractive={false} className="!shadow-none [&>button]:!border-line [&>button]:!bg-surface [&>button]:!fill-[var(--muted)]" />
-        <MiniMap pannable zoomable nodeColor={(n) => typeStyle((n.data as NodeData).doc.type).hue} maskColor="rgba(120,120,130,0.18)" style={{ background: "var(--surface)", border: "1px solid var(--border)" }} />
+        <MiniMap pannable zoomable nodeColor={(n) => minimapColor((n.data as NodeData).doc.type)} maskColor="rgba(120,110,95,0.18)" style={{ background: "var(--surface)", border: "1px solid var(--border)" }} />
       </ReactFlow>
+      )}
 
-      <div className="absolute left-4 top-4 w-64 space-y-2 rounded-lg border border-line bg-surface/95 p-3 text-[12px] shadow-sm backdrop-blur">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && focusFirst()} placeholder="Trova un nodo… (Invio)" />
+      <div className="absolute left-4 top-4 w-64 space-y-2.5 rounded-[8px] border border-line bg-surface/95 p-3 text-[12px] backdrop-blur">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && focusFirst()} placeholder="Trova un documento (Invio)" aria-label="Trova un documento nel grafo" />
         <div className="flex flex-wrap gap-1">
           {types.map((ty) => (
             <button key={ty} onClick={() => setHidden((h) => { const n = new Set(h); n.has(ty) ? n.delete(ty) : n.add(ty); return n; })}
-              className={cn("flex items-center gap-1 rounded border px-1.5 h-6 cursor-pointer", hidden.has(ty) ? "border-line text-subtle line-through opacity-60" : "border-line-strong")}
-              title={hidden.has(ty) ? "Mostra" : "Nascondi"}>
+              className={cn("flex h-6 items-center gap-1 rounded-full border px-2 transition-colors cursor-pointer", hidden.has(ty) ? "border-line text-subtle line-through opacity-60" : "border-line-strong hover:border-accent")}
+              title={hidden.has(ty) ? "Mostra" : "Nascondi"} aria-pressed={!hidden.has(ty)}>
               <span className="size-2 rounded-full" style={{ background: typeStyle(ty).hue }} />{label.type(ty)}
             </button>
           ))}
         </div>
         <label className="flex items-center gap-2 text-muted cursor-pointer"><input type="checkbox" checked={orphans} onChange={(e) => setOrphans(e.target.checked)} className="accent-[var(--accent)]" /> Mostra documenti senza collegamenti</label>
-        <div className="text-subtle">{visibleNodes.length} nodi · {visibleEdges.length} collegamenti · doppio clic per aprire</div>
+        <div className="text-subtle"><span className="tnum">{visibleNodes.length}</span> documenti, <span className="tnum">{visibleEdges.length}</span> collegamenti. Doppio clic per aprire.</div>
+        {mode === "3d" && <div className="border-t border-line pt-2 text-subtle">Le sale sono regioni sul pavimento, i progetti ottaedri bronzo, i documenti più collegati stanno su un pilastro col titolo visibile. Trascina per ruotare, rotella per avvicinarti.</div>}
       </div>
 
       {sel && (
-        <div className="absolute right-4 top-4 w-72 rounded-lg border border-line bg-surface/95 p-4 text-[12px] shadow-sm backdrop-blur animate-in">
+        <div className="absolute right-4 top-4 w-72 rounded-[8px] border border-line bg-surface/95 p-4 text-[12px] backdrop-blur animate-in">
           <div className="flex items-start gap-2">
             <TypeIcon type={sel.type} />
-            <div className="min-w-0 flex-1"><div className="text-[13px] font-medium leading-snug">{sel.title}</div><div className="text-subtle">{label.type(sel.type)}{sel.category ? ` · ${sel.category}` : ""}</div></div>
+            <div className="min-w-0 flex-1"><div className="font-read text-[16px] leading-snug">{sel.title}</div><div className="text-subtle">{label.type(sel.type)}{sel.category ? `, ${sel.category}` : ""}</div></div>
             <button onClick={() => setSelected(null)} className="text-subtle hover:text-fg cursor-pointer" aria-label="Chiudi"><X className="size-4" /></button>
           </div>
           <div className="mt-3 max-h-52 space-y-1 overflow-y-auto">
             {selLinks.length === 0 && <p className="text-subtle">Nessun collegamento.</p>}
             {selLinks.map((e) => (
               <button key={`${e.source}-${e.target}`} onClick={() => setSelected(e.source === sel.id ? e.target : e.source)} className="flex w-full items-center gap-1.5 text-left hover:text-accent cursor-pointer">
-                <span className="text-subtle">{e.source === sel.id ? "→" : "←"}</span>
+                {e.source === sel.id ? <ArrowRight className="size-3 shrink-0 text-subtle" aria-label="verso" /> : <ArrowLeft className="size-3 shrink-0 text-subtle" aria-label="da" />}
                 <span className="truncate">{title(e.source === sel.id ? e.target : e.source)}</span>
                 <span className="ml-auto shrink-0 text-[10px] text-subtle">{label.rel(e.rel)}</span>
               </button>
@@ -182,20 +211,34 @@ function GraphCanvas({ data }: { data: GraphData }) {
 export function GraphPage() {
   const [data, setData] = useState<GraphData | null>(null);
   const [archived, setArchived] = useState(false);
+  const webgl = hasWebGL();
+  const [mode, setMode] = useState<Mode>(() => (webgl && localStorage.getItem("ss-graph-mode") === "3d" ? "3d" : "2d"));
   const load = useCallback(async () => setData(await api.graph(archived)), [archived]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { localStorage.setItem("ss-graph-mode", mode); }, [mode]);
   useDataChanged(load);
 
   return (
-    <div className="flex h-full flex-col px-8 pt-8 pb-6 animate-in">
-      <PageHeader title="Grafo della conoscenza" subtitle="Collegamenti dai metadati (related) e dai link [[id]] nel testo. Clic su un nodo per evidenziarne i vicini."
-        actions={<label className="flex items-center gap-2 text-[12px] text-muted cursor-pointer"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="accent-[var(--accent)]" /> Includi archiviati</label>} />
-      {!data ? <Loading /> : data.nodes.length === 0 ? (
-        <div className="rounded-lg border border-line bg-surface"><Empty icon={<Network className="size-6" />}>Nessun documento. Il grafo si popola man mano che crei e colleghi documenti.</Empty></div>
+    <div className="flex h-[calc(100vh-3rem)] min-h-[620px] flex-col px-8 pb-6 pt-8">
+      <PageHeader kicker="Grafo" title="La mappa dei collegamenti"
+        subtitle="Collegamenti dai metadati (related) e dai link [[id]] nel testo. Clic su un documento per evidenziarne i vicini."
+        actions={
+          <div className="flex flex-wrap items-center gap-4">
+            {webgl ? (
+              <Segmented value={mode} onChange={setMode} options={[
+                { value: "2d", label: <><Waypoints className="size-3.5" /> Piano</> },
+                { value: "3d", label: <><Box className="size-3.5" /> Spazio</> },
+              ]} />
+            ) : <span className="text-[12px] text-subtle" title="Il browser non offre WebGL">Vista nello spazio non disponibile su questo dispositivo</span>}
+            <label className="flex items-center gap-2 text-[12.5px] text-muted cursor-pointer"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="accent-[var(--accent)]" /> Includi archiviati</label>
+          </div>
+        } />
+      {!data ? <Loading label="Traccio i collegamenti" /> : data.nodes.length === 0 ? (
+        <div className="rounded-[8px] border border-dashed border-line-strong py-6"><Empty icon={<Network className="size-6" />}>Nessun documento. Il grafo si popola man mano che crei e colleghi documenti.</Empty></div>
       ) : (
-        <div className="min-h-[480px] flex-1 overflow-hidden rounded-lg border border-line bg-surface">
-          {data.edges.length === 0 && <div className="border-b border-line bg-accent-soft px-4 py-2 text-[12px] text-accent">Nessun collegamento ancora: apri un documento e usa “Collega” per creare relazioni.</div>}
-          <ReactFlowProvider><GraphCanvas data={data} /></ReactFlowProvider>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[8px] border border-line bg-surface">
+          {data.edges.length === 0 && <div className="border-b border-line bg-accent-soft px-4 py-2 text-[12.5px] text-accent">Nessun collegamento ancora: apri un documento e usa “Collega” per creare relazioni.</div>}
+          <div className="relative min-h-0 flex-1"><div className="absolute inset-0"><ReactFlowProvider><GraphCanvas data={data} mode={mode} /></ReactFlowProvider></div></div>
         </div>
       )}
     </div>

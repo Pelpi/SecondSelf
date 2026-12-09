@@ -1,0 +1,54 @@
+import { Link, useLocation } from "react-router-dom";
+import { ChevronRight, Feather, Plus, Search } from "lucide-react";
+import { t } from "../lib/i18n";
+import { roomByKey } from "../lib/rooms";
+import { useShell, type Crumb } from "../lib/shell";
+import { Kbd } from "./ui";
+
+const BASE: Record<string, string> = {
+  "/inbox": t().nav.inbox, "/library": t().nav.library, "/favorites": t().nav.favorites, "/projects": t().nav.projects,
+  "/graph": t().nav.graph, "/timeline": t().nav.timeline, "/identity": t().nav.identity, "/import": t().nav.import,
+  "/onboarding": t().nav.onboarding, "/assistant": t().nav.assistant, "/settings": t().nav.settings, "/search": "Ricerca",
+};
+
+function routeCrumbs(path: string, search: string): Crumb[] {
+  const room = roomByKey(new URLSearchParams(search).get("room"));
+  if (path === "/library" && room) return [{ label: t().nav.library, to: "/library" }, { label: room.plain }];
+  const name = BASE[path];
+  return name ? [{ label: name }] : [];
+}
+
+/** Always-present bar: where you are, and the three actions available everywhere. */
+export function TopBar({ crumbs }: { crumbs: Crumb[] | null }) {
+  const loc = useLocation();
+  const { openSearch, openCapture, openNew } = useShell();
+  const trail: Crumb[] = [{ label: t().nav.dashboard, to: "/" }, ...(crumbs ?? routeCrumbs(loc.pathname, loc.search))];
+  const home = loc.pathname === "/";
+  return (
+    <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line/70 bg-bg/80 px-5 backdrop-blur-md md:px-8">
+      <nav aria-label="Percorso" className="min-w-0 flex-1">
+        {!home && (
+          <ol className="flex min-w-0 items-center gap-1 text-[12.5px] text-subtle">
+            {trail.map((c, i) => (
+              <li key={i} className="flex min-w-0 items-center gap-1">
+                {i > 0 && <ChevronRight className="size-3 shrink-0 opacity-60" />}
+                {c.to && i < trail.length - 1
+                  ? <Link to={c.to} className="truncate hover:text-fg transition-colors">{c.label}</Link>
+                  : <span className={i === trail.length - 1 ? "truncate text-fg" : "truncate"} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </nav>
+      <button onClick={openSearch} className="flex h-8 items-center gap-2 rounded-[6px] border border-line bg-surface/70 px-2.5 text-[12.5px] text-subtle transition-colors hover:border-line-strong hover:text-fg cursor-pointer md:w-72 whitespace-nowrap" title="Cerca e comandi (Ctrl K)">
+        <Search className="size-3.5" /><span className="hidden flex-1 truncate text-left md:inline">Cerca o esegui un comando</span><Kbd>Ctrl K</Kbd>
+      </button>
+      <button onClick={openCapture} className="flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] text-muted transition-colors hover:bg-elevated hover:text-fg cursor-pointer" title="Annota un pensiero nell'Inbox (Ctrl J)">
+        <Feather className="size-3.5" /><span className="hidden lg:inline">Annota</span>
+      </button>
+      <button onClick={() => openNew()} className="flex h-8 items-center gap-1.5 rounded-[6px] bg-accent px-2.5 text-[12.5px] font-medium text-bg transition-[filter,transform] hover:brightness-110 active:scale-[0.97] cursor-pointer" title="Nuovo documento">
+        <Plus className="size-3.5" /><span className="hidden sm:inline">Nuovo</span>
+      </button>
+    </header>
+  );
+}

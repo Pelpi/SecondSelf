@@ -56,39 +56,45 @@ export function NewDocDialog({ preset, onClose }: { preset: NewDocPreset | null;
   const types = meta.types.filter((x) => x !== "system");
   return (
     <Modal open={!!preset} onClose={onClose} title="Nuovo documento" width={560}>
-      <form className="space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Field label="Titolo"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <form className="space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titolo" placeholder="Titolo del documento"
+          className="font-display w-full border-b border-line bg-transparent pb-2 text-[30px] leading-tight outline-none placeholder:text-subtle/70 focus:border-accent" />
         <div>
-          <span className="text-[11px] uppercase tracking-wider text-subtle">Tipo</span>
-          <div className="mt-1 grid grid-cols-4 gap-1">
+          <span className="text-[12px] text-muted">Che cosa stai scrivendo?</span>
+          <div className="mt-1.5 grid grid-cols-3 gap-1 sm:grid-cols-4">
             {types.map((x) => (
-              <button key={x} type="button" onClick={() => { setType(x); setSection(TYPE_SECTION[x] ?? section); }}
-                className={cn("flex items-center gap-1.5 rounded-md border px-1.5 py-1 text-left text-[12px] cursor-pointer transition-colors",
-                  type === x ? "border-line-strong bg-elevated text-fg" : "border-transparent text-muted hover:bg-elevated/60")}>
+              <button key={x} type="button" onClick={() => { setType(x); setSection(TYPE_SECTION[x] ?? section); }} aria-pressed={type === x}
+                className={cn("flex items-center gap-1.5 rounded-[6px] border px-1.5 py-1 text-left text-[12px] cursor-pointer transition-colors",
+                  type === x ? "border-accent/50 bg-accent-soft text-fg" : "border-transparent text-muted hover:bg-elevated/60")}>
                 <TypeIcon type={x} size="sm" /> <span className="truncate">{label.type(x)}</span>
               </button>
             ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Cartella">
-            <Select className="w-full" value={section} onChange={(e) => setSection(e.target.value)}>
-              {meta.sections.filter((s) => s.key !== "99_ASSETS" && s.key !== "00_SYSTEM").map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </Select>
-          </Field>
-          <Field label="Categoria (facoltativa)"><Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder={meta.sections.find((s) => s.key === section)?.label} /></Field>
-          <Field label="Certezza">
-            <Select className="w-full" value={confidence} onChange={(e) => setConfidence(e.target.value)}>
-              {meta.confidences.map((c) => <option key={c} value={c}>{label.confidence(c)}</option>)}
-            </Select>
-          </Field>
-          <Field label="Data dell'evento (facoltativa)"><Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></Field>
-        </div>
-        <Field label="Tag"><TagEditor tags={tags} onChange={setTags} /></Field>
+        <details className="group rounded-[6px] border border-line px-3 py-2 open:pb-3">
+          <summary className="cursor-pointer select-none text-[12.5px] text-muted marker:text-subtle">
+            Dettagli: {meta.sections.find((s) => s.key === section)?.label}{category ? `, ${category}` : ""}, {label.confidence(confidence).toLowerCase()}{tags.length ? `, ${tags.length} tag` : ""}
+          </summary>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Field label="Cartella">
+              <Select className="w-full" value={section} onChange={(e) => setSection(e.target.value)}>
+                {meta.sections.filter((s) => s.key !== "99_ASSETS" && s.key !== "00_SYSTEM").map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </Select>
+            </Field>
+            <Field label="Categoria (facoltativa)"><Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder={meta.sections.find((s) => s.key === section)?.label} /></Field>
+            <Field label="Certezza">
+              <Select className="w-full" value={confidence} onChange={(e) => setConfidence(e.target.value)}>
+                {meta.confidences.map((c) => <option key={c} value={c}>{label.confidence(c)}</option>)}
+              </Select>
+            </Field>
+            <Field label="Data dell'evento (facoltativa)"><Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></Field>
+            <Field label="Tag" className="col-span-2"><TagEditor tags={tags} onChange={setTags} /></Field>
+          </div>
+        </details>
         {err && <ErrorBox message={err} />}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>Annulla</Button>
-          <Button type="submit" variant="primary" disabled={busy}>Crea e scrivi</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? "Creazione…" : "Crea e scrivi"}</Button>
         </div>
       </form>
     </Modal>

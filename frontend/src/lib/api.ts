@@ -49,7 +49,7 @@ export interface Meta {
 export interface Facet { key: string | null; n: number }
 export interface LibraryPage {
   items: DocSummary[]; total: number; offset: number;
-  facets: { types: Facet[]; categories: Facet[]; tags: Facet[] };
+  facets: { types: Facet[]; categories: Facet[]; tags: Facet[]; confidences: Facet[] };
   counts: { all: number; favorites: number; archived: number };
 }
 
@@ -121,7 +121,7 @@ const enc = encodeURIComponent;
 export interface LibraryQuery {
   type?: string; tag?: string; category?: string; section?: string; favorite?: boolean;
   archived?: "exclude" | "only" | "include"; date_field?: "updated" | "created"; date_from?: string; date_to?: string;
-  sort?: string; limit?: number; offset?: number;
+  sort?: string; limit?: number; offset?: number; confidence?: string;
 }
 export interface SearchQuery {
   type?: string; category?: string; tag?: string; date_from?: string; date_to?: string; archived?: string; limit?: number;

@@ -145,6 +145,18 @@ def test_library_filters_sort_facets_pagination(client):
     assert c.get("/api/library", params={"date_to": "2000-01-01"}).json()["total"] == 0
 
 
+def test_library_confidence_filter_and_facet(client):
+    c, _ = client
+    new(c, "Ipotesi aperta", "hypothesis", confidence="unverified")
+    new(c, "Fatto certo", "fact", confidence="confirmed")
+    new(c, "Altro fatto", "fact", confidence="confirmed")
+    lib = c.get("/api/library").json()
+    assert {f["key"]: f["n"] for f in lib["facets"]["confidences"]} == {"confirmed": 2, "unverified": 1}
+    only = c.get("/api/library", params={"confidence": "unverified"}).json()
+    assert [x["title"] for x in only["items"]] == ["Ipotesi aperta"]
+    assert c.get("/api/library", params={"confidence": "unverified,confirmed"}).json()["total"] == 3
+
+
 # -- search ----------------------------------------------------------------------
 
 def test_search_filters_metadata_and_related(client):

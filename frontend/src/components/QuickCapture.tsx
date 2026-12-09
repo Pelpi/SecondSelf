@@ -58,7 +58,7 @@ export function QuickCapture({ autoFocus, onCaptured }: { autoFocus?: boolean; o
         <div className="absolute right-3 bottom-2 flex items-center gap-1 text-[11px] text-subtle">
           {state === "saved" ? <span className="text-ok">{t().common.captured}</span>
             : state === "error" ? <span className="text-danger">{error || "Errore nel salvataggio"}</span>
-            : <><CornerDownLeft className="size-3" /> {kind === "document" ? "Ctrl+Invio per salvare" : "Invio · Maiusc+Invio a capo"} · {t().capture[kind]}</>}
+            : <><CornerDownLeft className="size-3" /> {kind === "document" ? "Ctrl+Invio per salvare" : "Invio salva, Maiusc+Invio va a capo"}. Finisce nell'Inbox come “{t().capture[kind]}”.</>}
         </div>
       </div>
     </div>

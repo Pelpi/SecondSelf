@@ -47,11 +47,33 @@ sync-safe behaviour (conflict detection, stale-edit protection) · one-command s
 - [ ] Bulk tag rename / merge, saved filters
 - [ ] Splitting one inbox capture into several items
 - [ ] Rich WYSIWYG editing (the editor is Markdown + live preview)
-- [ ] Confidence filter in the Library and in search
+- [ ] Confidence filter in search (the Library has it since the visual-identity pass)
 - [ ] Hierarchical / clustered graph layout (current layout is a simple deterministic force layout)
 - [ ] OCR for scanned PDFs; HTML and AI-conversation-export import
 - [ ] True list virtualization (the Library loads pages progressively instead)
 - [ ] "Recently opened" is per device (stored in the index) and resets if `index.db` is deleted
+
+## Phase 2 complement — Visual identity & UX ✅
+- [x] Design system: palette (obsidian, charcoal, ivory, parchment, bronze, sage, burgundy), dark and
+      light themes, editorial serif + Geist + mono, fonts bundled locally
+- [x] Ingresso (dashboard) with a live summary sentence, rooms and a 3D rotunda built from real counts
+      and links; SVG fallback without WebGL
+- [x] Navigation: sidebar with rooms, top bar with breadcrumbs, Ctrl+K palette, Ctrl+J capture from anywhere
+- [x] Library: per-type covers, grid / list / collection (spines) / timeline layouts, featured and
+      recently opened, confidence filter, all Phase 2 filters kept
+- [x] Reading room: reading, editing and focus modes, table of contents, backlinks, related by tags,
+      title transition from lists
+- [x] Projects, Inbox, Timeline ("La Cronaca"), Search, Identity, Settings, Import restyled
+- [x] Graph: 2D plane + 3D space grouped by room, camera glides to the selection; minimap fixed
+- [x] Toasts, quiet loading states, reduced-motion support, responsive down to tablet
+- [x] Checked by screenshots at 1440, 1280 and 834 px in both themes; 25 backend tests; end-to-end flow re-run
+
+### Not done in the visual pass (honest list)
+- [ ] three.js chunk is ~925 kB (lazy, but large); no further tree-shaking attempted
+- [ ] "Sullo stesso scaffale" uses shared tags only (no semantic similarity until Phase 3)
+- [ ] 3D graph regions are the fixed rooms, not user categories; no 3D edge labels
+- [ ] Phone layouts (< 640 px) work but were not polished screen by screen
+- [ ] No automated visual-regression tests (checks were manual screenshots)
 
 ## Phase 3 — Advanced
 - [ ] Graph: create links by dragging, filter by relation type, saved layouts
@@ -67,5 +89,5 @@ sync-safe behaviour (conflict detection, stale-edit protection) · one-command s
 - [ ] Automatic + manual backups (zip of the vault, in the state folder), backup history, restore
 - [ ] Integrity checks (YAML validity, broken links, duplicate ids, orphan history)
 - [ ] Conflict resolution assistant (side-by-side merge of `sync-conflict` files)
-- [ ] Performance pass with 10k+ documents; code-splitting the UI (single JS bundle is ~790 kB today)
+- [ ] Performance pass with 10k+ documents; smaller three.js chunk
 - [ ] Complete user documentation: backup/restore, AI provider configuration

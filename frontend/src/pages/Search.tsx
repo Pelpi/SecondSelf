@@ -8,7 +8,9 @@ import { TypeIcon } from "../lib/types";
 import { useApi } from "../lib/useApi";
 import { cn, formatDate } from "../lib/utils";
 import { rememberSearch, Snippet } from "../components/CommandPalette";
-import { Badge, Card, ConfidenceBadge, Empty, Field, Input, PageHeader, Select, Spinner, StatusBadge } from "../components/ui";
+import { AnimatePresence, motion } from "motion/react";
+import { markOpening } from "../lib/transition";
+import { Badge, ConfidenceBadge, Empty, Field, Input, PageHeader, Select, StatusBadge } from "../components/ui";
 
 export function SearchPage() {
   const meta = useMeta();
@@ -51,46 +53,50 @@ export function SearchPage() {
   const filters = types.length + (category ? 1 : 0) + (tag ? 1 : 0) + (from || to ? 1 : 0);
 
   return (
-    <div className="mx-auto max-w-[1200px] px-8 py-8 animate-in">
-      <PageHeader title="Ricerca" subtitle="Titoli, contenuto, tag, categorie, tipi, metadati e documenti collegati. Accenti e maiuscole sono ignorati; le parole parziali trovano le parole intere." />
+    <div className="mx-auto max-w-[1200px] px-8 py-8">
+      <PageHeader kicker="Ricerca" title="Il catalogo" subtitle="Titoli, contenuto, tag, categorie, tipi, metadati e documenti collegati. Accenti e maiuscole sono ignorati; le parole parziali trovano le parole intere." />
       <div className="relative mb-5">
-        <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
-        <Input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="Cerca…" className="h-11 pl-9 text-[15px]" aria-label="Cerca" />
+        <SearchIcon className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-subtle" />
+        <Input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="Una parola, un titolo, un tag" className="font-read h-14 pl-12 text-[20px]" aria-label="Cerca" />
+        {loading && <span className="loading-line absolute inset-x-0 -bottom-px h-px" aria-hidden />}
       </div>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
         <div className="min-w-0">
           <div className="mb-3 flex items-center gap-2 text-[13px] text-muted">
-            {loading ? <Spinner /> : hits ? `${hits.length} risultati` : ""}
+            <span aria-live="polite">{loading ? "Cerco tra gli scaffali" : hits ? `${hits.length} ${hits.length === 1 ? "risultato" : "risultati"}` : ""}</span>
             {filters > 0 && <button onClick={() => set({ type: null, category: null, tag: null, from: null, to: null })} className="ml-2 flex items-center gap-1 text-[12px] text-subtle hover:text-fg cursor-pointer"><X className="size-3" /> Rimuovi filtri ({filters})</button>}
           </div>
-          <Card>
-            {!q.trim() ? <Empty icon={<SearchIcon className="size-6" />}>Scrivi qualcosa da cercare. Suggerimento: <b>Ctrl K</b> apre la ricerca rapida da ovunque.</Empty>
-              : hits && hits.length === 0 ? <Empty>Nessun risultato per “{q}”{filters ? " con questi filtri" : ""}.</Empty>
-              : (hits ?? []).map((h) => (
-                <Link key={h.path} to={docUrl(h.id)} className={cn("flex items-start gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-elevated/60", !!h.archived && "opacity-70")}>
+          <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+            {!q.trim() ? <Empty icon={<SearchIcon className="size-6" />}>Scrivi qualcosa da cercare. <b>Ctrl K</b> apre la ricerca rapida da ogni pagina.</Empty>
+              : hits && hits.length === 0 ? <Empty>Nessun risultato per “{q}”{filters ? " con questi filtri" : ""}. Prova una parola più corta o togli un filtro.</Empty>
+              : <AnimatePresence initial={false} mode="popLayout">{(hits ?? []).map((h, i) => (
+                <motion.div key={h.path} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 12) * 0.025, duration: 0.22 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+                <Link to={docUrl(h.id)} state={{ peek: h }} viewTransition onClick={markOpening}
+                  className={cn("flex items-start gap-3 border-b border-line px-4 py-3.5 transition-colors hover:bg-elevated/60", !!h.archived && "opacity-70")}>
                   <TypeIcon type={h.type} size="sm" className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13px] font-medium">{h.title}</span>
-                      <span className="text-[11px] text-subtle">{label.type(h.type)}{h.category ? ` · ${h.category}` : ""}</span>
+                      <span data-vt-title className="font-read text-[17px] leading-snug">{h.title}</span>
+                      <span className="text-[11.5px] text-subtle">{label.type(h.type)}{h.category ? `, ${h.category}` : ""}</span>
                       <StatusBadge value={h.status} /><ConfidenceBadge value={h.confidence !== "confirmed" ? h.confidence : null} />
                       {h.match === "related" && <Badge tone="info"><Link2 className="size-3" />collegato</Badge>}
                       {!!h.archived && <Badge>archiviato</Badge>}
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[12px] text-muted"><Snippet text={h.snippet} /></p>
-                    {h.tags.length > 0 && <div className="mt-1 text-[11px] text-subtle">{h.tags.map((x) => `#${x}`).join(" ")}</div>}
+                    <p className="mt-1 line-clamp-2 text-[13px] text-muted"><Snippet text={h.snippet} /></p>
+                    {h.tags.length > 0 && <div className="mt-1 text-[11.5px] text-subtle">{h.tags.map((x) => `#${x}`).join(" ")}</div>}
                   </div>
-                  <span className="shrink-0 text-[11px] text-subtle">{formatDate(h.updated)}</span>
+                  <span className="tnum shrink-0 font-mono text-[11px] text-subtle">{formatDate(h.updated)}</span>
                 </Link>
-              ))}
-          </Card>
+                </motion.div>
+              ))}</AnimatePresence>}
+          </div>
         </div>
         <aside className="space-y-4 text-[12px]">
           <div>
-            <div className="mb-1.5 text-[11px] uppercase tracking-wider text-subtle">Tipo</div>
+            <div className="mb-1.5 text-[12px] text-muted">Tipo</div>
             <div className="flex flex-wrap gap-1">
               {meta.types.map((t) => (
-                <button key={t} onClick={() => toggleType(t)} className={cn("flex h-6 items-center gap-1 rounded border px-1.5 cursor-pointer", types.includes(t) ? "border-line-strong bg-elevated text-fg" : "border-line text-muted hover:text-fg")}>
+                <button key={t} onClick={() => toggleType(t)} aria-pressed={types.includes(t)} className={cn("flex h-6 items-center gap-1 rounded-full border px-2 transition-colors cursor-pointer", types.includes(t) ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:text-fg")}>
                   <TypeIcon type={t} size="sm" className="!size-4" />{label.type(t)}
                 </button>
               ))}

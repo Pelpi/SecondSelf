@@ -26,29 +26,41 @@ Dettagli: [docs/SETUP.md](docs/SETUP.md).
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fasi, milestone, MVP e stato attuale (EN) |
 
 ## Stato
-**Fase 1 (fondamenta) e Fase 2 (gestione della conoscenza) completate.**
+**Fase 1 (fondamenta) e Fase 2 (gestione della conoscenza, con la nuova identità visiva) completate.**
 Assistente AI ed export di contesto arrivano nella Fase 3; backup automatici e ripristino nella Fase 4.
 Vedi la [roadmap](docs/ROADMAP.md), che elenca anche ciò che non è ancora fatto.
 
 ## Cosa fa oggi
-- **Documenti**: crea, modifica (Markdown con anteprima affiancata e barra di formattazione), duplica,
-  archivia/ripristina, sposta nel cestino. Tipo, categoria, tag, stato, certezza, data dell'evento e
-  relazioni si modificano dal pannello laterale. Ogni tipo ha icona e colore propri.
-- **Libreria**: tutta la conoscenza per categoria, tipo, tag, data di modifica/creazione, preferiti e
-  archiviati; griglia o elenco, ordinamento, filtri multipli con conteggi, caricamento progressivo.
+L'interfaccia è pensata come **la biblioteca di una persona**: i tipi di documento sono raccolti in
+sei *sale* (Laboratorio, Sala delle Idee, Sala di Lettura, Collezione Personale, Cronaca, Archivio).
+Le sale sono solo un modo di guardare: tipi, cartelle e file restano quelli di sempre.
+
+- **Ingresso** (dashboard): una frase che riassume lo stato reale della vault, le azioni principali,
+  le sale con i loro volumi e, al centro, una rotonda 3D che mostra un volume per documento e un
+  arco per ogni collegamento tra sale. Senza WebGL (o con risparmio energetico) la stessa scena è
+  disegnata in SVG.
+- **Documenti**: modalità lettura (tipografia editoriale, indice dei titoli, "chi cita questo
+  documento", "sullo stesso scaffale"), modifica e *Concentrazione* senza distrazioni (Esc per uscire).
+  Crea, modifica (Markdown con anteprima e barra di formattazione), duplica, archivia/ripristina,
+  sposta nel cestino. Tipo, categoria, tag, stato, certezza, data dell'evento e relazioni si
+  modificano dalla scheda laterale.
+- **Libreria**: in evidenza e riaperti di recente; vista *griglia*, *elenco*, *collezione* (dorsi
+  sullo scaffale) e *cronologia*; viste per categoria, tipo, tag, data, preferiti, archiviati;
+  filtri multipli con conteggi (anche per certezza), ordinamento, caricamento progressivo.
 - **Ricerca** (Ctrl+K o `/search`): full-text su titoli, testo, tag e metadati, accenti ignorati,
   parole evidenziate, filtri per tipo/categoria/tag/date, documenti collegati, ricerche recenti.
-- **Inbox**: cattura rapida (nota, idea, link, decisione, informazione…), stati di revisione,
-  conversione in documento permanente. Niente viene scartato in silenzio.
+- **Annota un pensiero** (Ctrl+J, sempre disponibile): finisce nell'Inbox così com'è.
+- **Inbox**: tipi di cattura, stati di revisione, conversione in documento permanente.
+  Niente viene scartato in silenzio.
 - **Progetti**: stato, priorità, date, obiettivo, attività e milestone (checklist cliccabili),
   avanzamento, scadenze, conoscenza collegata.
-- **Relazioni e grafo**: collegamenti tipizzati (fa parte di, supporta, contraddice, ispirato da…),
-  backlink, grafo interattivo con filtri ed evidenziazione dei vicini.
+- **Grafo** in due modi: *Piano* (2D, React Flow) e *Spazio* (3D, raggruppato per sala; i nodi più
+  collegati restano etichettati). Lo Spazio compare solo se il browser supporta WebGL.
+- **Cronaca**: i documenti nel tempo, per data dell'evento, di annotazione o di modifica.
 - **Importazione offline**: `.md .txt .pdf .docx .json .csv` con anteprima e metadati modificabili;
   gli originali vanno in `99_ASSETS/`, i duplicati vengono riconosciuti. Nessuna AI coinvolta.
-- **Dashboard**: metriche, riprendi da dove eri rimasto, progetti attivi e da rivedere, recenti,
-  preferiti, inbox, attività.
 - **Primi passi** (facoltativo): bozze iniziali da confermare, create solo se le scegli tu.
+- Tema scuro e chiaro, notifiche discrete, animazioni che rispettano *riduci movimento*.
 
 ## Struttura del progetto
 ```
@@ -66,11 +78,12 @@ second-self/
 │  │  ├─ schema.py           tipi, stati, priorità, tipi di relazione, livelli di certezza
 │  │  └─ config.py           percorsi (vault sincronizzata vs stato locale)
 │  └─ tests/                 test_core.py (fondamenta) · test_phase2.py (gestione conoscenza)
-├─ frontend/                 React · TypeScript · Vite · Tailwind · React Flow
+├─ frontend/                 React · TypeScript · Vite · Tailwind · React Flow · three.js
 │  └─ src/
 │     ├─ pages/              Dashboard, Library, Search, Inbox, Projects, Graph, Import,
 │     │                      Onboarding, Document, Identity, Timeline, Settings
-│     ├─ components/         Sidebar, CommandPalette, QuickCapture, Markdown, NewDocDialog, ui
-│     └─ lib/                api (client tipizzato), i18n (italiano), types, utils
+│     ├─ components/         Sidebar, TopBar, CommandPalette, CaptureDialog, Volume, Markdown, ui…
+│     ├─ three/              KnowledgeCore (rotonda dell'Ingresso), Graph3D (caricati solo se servono)
+│     └─ lib/                api (client tipizzato), i18n (italiano), rooms (le sale), toast, types
 └─ docs/
 ```
