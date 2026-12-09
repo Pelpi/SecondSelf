@@ -18,7 +18,7 @@ from typing import Any, Optional
 from .schema import INBOX_STATUSES, SECTIONS, TYPE_LABELS_IT
 from .storage import Vault, is_conflict_file, is_internal, parse, sha, slugify
 
-INDEX_VERSION = 5
+INDEX_VERSION = 6
 WIKILINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|([^\]]+))?\]\]")
 TASK_RE = re.compile(r"^\s*[-*+]\s+\[( |x|X)\]\s+(.+?)\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
@@ -91,8 +91,14 @@ FILTER_COLUMNS = ("section", "type", "status", "inbox_status", "category", "iden
 def _excerpt(body: str, n: int = 220) -> str:
     body = WIKILINK_RE.sub(lambda m: (m.group(2) or m.group(1)).strip(), body)
     body = body.replace("→", "")
+    body = body.split("\n## Fonte\n")[0]                                  # import footer
     text = re.sub(r"^#+\s.*$", "", body, flags=re.M)
-    text = re.sub(r"[*_>`\[\]]", "", text)
+    text = re.sub(r"^\s*\|.*\|\s*$", "", text, flags=re.M)                   # tables
+    text = re.sub(r"^\s*```.*$", "", text, flags=re.M)                      # code fences
+    text = re.sub(r"^\s*[-*+]\s+\[[ xX]\]\s*", "", text, flags=re.M)        # checklists
+    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.M)                    # bullets
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)                   # links keep their label
+    text = re.sub(r"(?<!\w)[*_>`\[\]]|[*_`](?!\w)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:n] + ("…" if len(text) > n else "")
 

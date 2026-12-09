@@ -23,36 +23,54 @@ readable, portable knowledge base.
 | 8 | Spec forbids assuming old projects are active but has no "unknown" status. | Added `unknown` ("Da confermare"). |
 | 9 | Spec forbids placeholder buttons but the nav includes Phase 3 features. | Those pages exist and say clearly what is coming and what already works; no fake controls. |
 | 10 | Duplicate ids (e.g. a file copied by hand). | Detected on scan and reported in Settings. |
-| 11 | Two devices initializing an empty vault at the same time could both seed it. | Initialize on one device first; the seed marker (`00_SYSTEM/_seed_applied.md`) is synced. Documented in the Syncthing guide. |
+| 11 | Two devices initializing an empty vault at the same time could both write the same system files. | Initialize on one device first (documented in the Syncthing guide). Since Phase 2 nothing personal is seeded automatically: the optional onboarding creates drafts only when the user picks them, and skips any that already exist. |
 | 12 | Personal data exposure. | Backend binds to `127.0.0.1` only; no telemetry; AI mode is LOCAL until Phase 3, where every external call requires explicit user action. |
 
 ## 2. Components
 
 ```
-┌─────────────────────────── Browser (React + TS + Tailwind) ───────────────────────────┐
-│ Dashboard · Identity · Knowledge · Projects · Ideas · Timeline · Relationships · Inbox │
-│ Document view/editor · Ctrl+K search · Settings (paths, index, sync status)            │
-└──────────────────────────────────────┬────────────────────────────────────────────────┘
-                                       │ REST /api  (127.0.0.1 only)
-┌──────────────────────────────────────┴────────────────────────────────────────────────┐
-│ FastAPI app (main.py)                                                                 │
-│  ├─ knowledge.py   Knowledge engine: create/update/trash, history, concurrency        │
-│  ├─ storage.py     File storage: Markdown+YAML parse/serialize, atomic writes, paths  │
-│  ├─ indexer.py     SQLite + FTS5 index, incremental scan, links/backlinks, search     │
-│  ├─ watcher        (in main.py) background polling of the vault                       │
-│  ├─ vault_init.py  Folder structure, system docs, templates, seed profile             │
-│  ├─ ai/            Phase 3 — provider adapters (Claude, OpenAI, Gemini, compat, Ollama)│
-│  ├─ ingest/        Phase 3 — import & extraction pipeline with review queue           │
-│  └─ backup/        Phase 4 — backups, restore, integrity checks                        │
-└───────────────┬──────────────────────────────────────────────┬────────────────────────┘
-                │                                              │
-     VAULT (synced, canonical)                      STATE (per device, never synced)
-     ~/SECOND-SELF/*.md                              index.db · settings.json
-                                                     (Phase 3: secrets.json; Phase 4: backups/)
+┌──────────────────────── Browser (React 19 + TS + Tailwind 4 + React Flow) ────────────────────────┐
+│ Dashboard · Inbox · Library · Projects · Graph · Timeline · Favorites · Identity · Import ·        │
+│ Onboarding · Search · Document view/editor (+ contextual right panel) · Settings · Ctrl+K palette  │
+└──────────────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                           │ REST /api  (127.0.0.1 only)
+┌──────────────────────────────────────────┴────────────────────────────────────────────────────────┐
+│ FastAPI app (main.py) — endpoints, error mapping (404 / 409 / 400), SPA serving                    │
+│  ├─ knowledge.py   create / update / patch / duplicate / archive / favorite / trash, typed         │
+│  │                 relations, project tasks, inbox capture & convert, activity log, concurrency     │
+│  ├─ importer.py    offline import: stage (extract + preview) → commit; attachments, dedup          │
+│  ├─ storage.py     Markdown+YAML parse/serialize, atomic writes, safe paths                         │
+│  ├─ indexer.py     SQLite + FTS5: scan, search, suggest, library facets, graph, activity, access    │
+│  ├─ watcher        (in main.py) background polling of the vault                                     │
+│  ├─ vault_init.py  folder structure, system docs, templates, optional onboarding drafts            │
+│  ├─ ai/            Phase 3 — provider adapters (Claude, OpenAI, Gemini, compat, Ollama)             │
+│  └─ backup/        Phase 4 — backups, restore, integrity checks                                     │
+└───────────────┬──────────────────────────────────────────────────┬────────────────────────────────┘
+                │                                                  │
+     VAULT (synced, canonical)                          STATE (per device, never synced)
+     ~/SECOND-SELF/*.md                                  index.db · settings.json · import_staging/
+     99_ASSETS/ (imported originals)                     (Phase 3: secrets.json; Phase 4: backups/)
+     00_SYSTEM/_history (snapshots + action log)
 ```
 
 Single process, no Docker, no microservices: `start.bat` creates the Python venv, builds the
 UI once, then runs uvicorn, which serves both `/api` and the built SPA.
+
+### Phase 2 additions in short
+* **Partial updates** (`PATCH`) do a read-modify-write of the frontmatter under a lock, so toggling
+  a favorite or a task never clobbers a concurrent body edit; body edits (`PUT`) still require the
+  `base_hash` of the version being edited. Task toggles also carry `base_hash`.
+* **Archive** and **favorite** are frontmatter flags (`archived`, `favorite`), so they sync.
+* **Activity log**: every action (except toggling a favorite) writes a small JSON entry in `00_SYSTEM/_history/<id>/`; a Markdown
+  snapshot is written only when content changes. The index reads these into the `activity` table.
+* **Inbox convert** moves the file into its target section and keeps the same `id`, so links survive.
+* **Import** is two-step. `stage` extracts text into the per-device `import_staging/` folder and
+  returns a preview; nothing touches the vault until `commit`. Originals are copied to
+  `99_ASSETS/<kind>/<year>/<hash8>-<name>` and linked with a relative path from a `## Fonte` footer.
+  The SHA-256 of the original is stored as `source_hash` to detect duplicates. Limits: 50 MB per
+  file; CSV previews capped at 300 rows (the full file stays attached). DOCX is parsed with the
+  standard library (`zipfile` + `ElementTree`); DTD/entity declarations are refused. PDF text is
+  extracted with `pypdf` (no OCR).
 
 ## 3. Data flow
 
@@ -61,15 +79,25 @@ UI once, then runs uvicorn, which serves both `/api` and the built SPA.
 * **Read**: the index answers lists/search; opening a document reads the file itself (always fresh) and reindexes it if its hash differs.
 * **Rebuild**: delete `index.db` or press *Ricostruisci indice* — the index is recreated from Markdown.
 
-## 4. Index schema (SQLite, `INDEX_VERSION` = 4)
+## 4. Index schema (SQLite, `INDEX_VERSION` = 6)
 
-* `documents(path PK, id, title, type, status, confidence, …, body, excerpt, mtime_ns, size, hash, parse_error)`
+* `documents(path PK, id, title, type, category, status, confidence, source, created, updated,
+  event_date, priority, start_date, target_date, favorite, archived, inbox_status, source_hash,
+  tasks_total, tasks_done, progress, section, tags, excerpt, frontmatter, body, …, hash, parse_error)`
 * `tags(path, tag)` · `links(src_path, target, rel, origin)` — `origin` is `frontmatter` or `wikilink`
-* `docs_fts` — FTS5, `unicode61 remove_diacritics 2` (accent-insensitive for Italian), bm25 weights title 8 › tags 4 › body 1
+* `docs_fts` — FTS5 over `title, tags, meta, body`; `unicode61 remove_diacritics 2` (accent-insensitive
+  for Italian); bm25 weights favour title › tags › metadata › body. `meta` holds category, status and
+  the Italian type name, so "progetto" finds projects.
+* `activity(key, doc_id, at, device, action, reason, title)` — rebuilt from `_history/*.json`.
+* `access(doc_id, at)` — "recently opened", **per device only**: it is not in the vault, so it is lost
+  if `index.db` is deleted. Everything else is rebuilt from Markdown.
 * When `INDEX_VERSION` changes, tables are dropped and rebuilt automatically.
 
 Semantic search (Phase 3) will add an `embeddings` table in the same per-device DB behind a
 `VectorStore` interface, populated by a local embedding model; FTS stays the default.
+
+Measured on the test machine with 600 generated documents: full scan ≈ 0.4 s, library / search /
+graph / dashboard queries 5–80 ms.
 
 ## 5. Decisions & rejected alternatives
 
@@ -77,4 +105,9 @@ Semantic search (Phase 3) will add an `embeddings` table in the same per-device 
 * **Polling instead of `watchdog`** — more reliable with synced folders, one dependency less.
 * **No React Query / state library** — a 20-line `useApi` hook is enough at this size.
 * **shadcn/ui style without the CLI runtime** — primitives live in `frontend/src/components/ui.tsx` with the same conventions; Radix-based shadcn components can be added later when a component really needs them (dialogs with focus traps, menus).
-* **Backend dependencies**: fastapi, uvicorn, pydantic, PyYAML. That's all.
+* **Backend dependencies**: fastapi, uvicorn, pydantic, PyYAML, pypdf (PDF text), python-multipart (uploads).
+* **Frontend dependencies** beyond React/Vite/Tailwind: react-router, react-markdown + remark-gfm,
+  lucide-react, @xyflow/react (graph).
+* **Graph layout**: a small deterministic force layout in the browser instead of a layout library
+  (dagre/elk) — same positions on every load, no extra dependency; good up to a few hundred nodes.
+* **No list virtualization library**: the Library loads 60 items per page progressively.

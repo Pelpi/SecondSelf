@@ -16,7 +16,9 @@ export function relativeTime(ts: number | null): string {
   if (s < 5) return "adesso";
   if (s < 60) return `${s} s fa`;
   if (s < 3600) return `${Math.round(s / 60)} min fa`;
-  return `${Math.round(s / 3600)} h fa`;
+  if (s < 86400) return `${Math.round(s / 3600)} h fa`;
+  if (s < 86400 * 30) return `${Math.round(s / 86400)} g fa`;
+  return new Date(ts * 1000).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** Snippets arrive with \u0002 / \u0003 as highlight delimiters (never HTML). */
@@ -29,4 +31,28 @@ export function splitHighlights(s: string): { text: string; hit: boolean }[] {
     else if (part) out.push({ text: part, hit });
   }
   return out;
+}
+
+/** History stamps look like 20261209T101530: render them as a local date-time. */
+export function formatStamp(s: string | null | undefined): string {
+  if (!s || s.length < 13) return s ?? "—";
+  return `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)} ${s.slice(9, 11)}:${s.slice(11, 13)}`;
+}
+
+export function stampAgo(s: string): string {
+  const d = new Date(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15) || "00"}`);
+  if (isNaN(d.getTime())) return s;
+  return relativeTime(d.getTime() / 1000);
+}
+
+export const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export function daysUntil(d: string | null | undefined): number | null {
+  if (!d) return null;
+  const t = new Date(`${d.slice(0, 10)}T00:00:00`).getTime();
+  if (isNaN(t)) return null;
+  return Math.round((t - new Date(`${todayISO()}T00:00:00`).getTime()) / 86400000);
 }

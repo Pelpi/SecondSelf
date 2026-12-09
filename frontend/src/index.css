@@ -93,3 +93,5 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .prose-doc th, .prose-doc td { border: 1px solid var(--border); padding: 0.35rem 0.6rem; text-align: left; }
 .prose-doc input[type="checkbox"] { margin-right: 0.4rem; accent-color: var(--accent); }
 .prose-doc hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.prose-doc li.task-list-item { list-style: none; margin-left: -1.3rem; }
+.prose-doc li.task-list-item input[type="checkbox"] { vertical-align: -1px; }

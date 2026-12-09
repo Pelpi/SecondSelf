@@ -3,9 +3,9 @@
 
 const it = {
   nav: {
-    dashboard: "Dashboard", identity: "La mia identità", knowledge: "Conoscenza", projects: "Progetti",
-    ideas: "Idee", timeline: "Cronologia", relationships: "Relazioni", graph: "Grafo della conoscenza",
-    inbox: "Inbox", assistant: "Assistente AI", settings: "Impostazioni",
+    dashboard: "Dashboard", identity: "La mia identità", library: "Libreria", projects: "Progetti",
+    timeline: "Cronologia", graph: "Grafo", favorites: "Preferiti", inbox: "Inbox",
+    import: "Importa", onboarding: "Primi passi", assistant: "Assistente AI", settings: "Impostazioni",
   },
   type: {
     fact: "Fatto", opinion: "Opinione", belief: "Convinzione", preference: "Preferenza", goal: "Obiettivo",
@@ -14,9 +14,22 @@ const it = {
     knowledge: "Conoscenza", note: "Nota", system: "Sistema",
   } as Record<string, string>,
   status: {
-    idea: "Idea", planned: "Pianificato", active: "Attivo", on_hold: "In pausa", completed: "Completato",
+    idea: "Idea", planning: "In pianificazione", planned: "In pianificazione", active: "Attivo", on_hold: "In pausa", completed: "Completato",
     abandoned: "Abbandonato", unknown: "Da confermare", draft: "Bozza", current: "In vigore",
-    unprocessed: "Da elaborare", processed: "Elaborato", archived: "Archiviato",
+    unprocessed: "Da elaborare", processed: "Elaborato", archived: "Archiviato", superseded: "Superato",
+    in_review: "In revisione", accepted: "Accettato", rejected: "Scartato",
+  } as Record<string, string>,
+  priority: { low: "Bassa", medium: "Media", high: "Alta" } as Record<string, string>,
+  capture: {
+    note: "Nota rapida", document: "Documento", idea: "Idea", link: "Link / riferimento",
+    project_note: "Nota di progetto", decision: "Decisione", info: "Informazione",
+  } as Record<string, string>,
+  action: {
+    create: "creato", update: "modificato", capture: "catturato nell'Inbox", import: "importato",
+    archive: "archiviato", restore: "ripristinato", trash: "spostato nel cestino", duplicate: "duplicato",
+    relate: "collegato", unrelate: "scollegato", task: "attività aggiornata", convert: "convertito dall'Inbox",
+    patch: "metadati aggiornati", onboarding: "bozza creata", inbox_in_review: "messo in revisione",
+    inbox_rejected: "scartato", inbox_archived: "archiviato dall'Inbox", inbox_unprocessed: "riportato in Inbox",
   } as Record<string, string>,
   confidence: {
     confirmed: "Confermato", extracted: "Estratto da fonte", inferred: "Interpretazione AI",
@@ -36,7 +49,11 @@ const it = {
     learning_preferences: "Come imparo", aesthetic_preferences: "Preferenze estetiche",
     thinking_style: "Stile di pensiero", philosophy: "Filosofia personale",
   } as Record<string, string>,
-  rel: { related: "correlato", mentions: "menziona" } as Record<string, string>,
+  rel: {
+    related: "correlato", mentions: "menziona", part_of: "fa parte di", supports: "supporta",
+    contradicts: "contraddice", affects: "influenza", uses: "usa", involves: "coinvolge",
+    inspired_by: "ispirato da", depends_on: "dipende da", derived_from: "deriva da",
+  } as Record<string, string>,
   common: {
     search: "Cerca", searchPlaceholder: "Cerca in tutta la conoscenza…", new: "Nuovo", save: "Salva",
     cancel: "Annulla", edit: "Modifica", delete: "Sposta nel cestino", empty: "Niente da mostrare.",
@@ -61,4 +78,7 @@ export const label = {
   status: (v?: string | null) => (v ? current.status[v] ?? v : "—"),
   confidence: (v?: string | null) => (v ? current.confidence[v] ?? v : "—"),
   aspect: (v?: string | null) => (v ? current.aspect[v] ?? v : "—"),
+  priority: (v?: string | null) => (v ? current.priority[v] ?? v : "—"),
+  rel: (v?: string | null) => (v ? current.rel[v] ?? v : "—"),
+  action: (v?: string | null) => (v ? current.action[v] ?? v : "—"),
 };

@@ -1,11 +1,7 @@
-import { Bot, Network } from "lucide-react";
+import { Bot } from "lucide-react";
 import { t } from "../lib/i18n";
 
 const content = {
-  graph: {
-    icon: Network, title: t().nav.graph,
-    text: "Il grafo interattivo (React Flow) arriva nella Fase 3. I collegamenti sono già registrati oggi: campo `related` nel frontmatter e link [[id]] nel testo. Li vedi nella pagina di ogni documento (collegamenti e backlink) e nella dashboard.",
-  },
   assistant: {
     icon: Bot, title: t().nav.assistant,
     text: "L'assistente AI arriva nella Fase 3, con adattatori per Claude, OpenAI, Gemini, endpoint compatibili e Ollama. Oggi l'applicazione è in modalità LOCALE: nessun dato lascia questo computer. Le chiavi API verranno salvate solo nella cartella di stato locale, mai nella vault sincronizzata.",

@@ -25,9 +25,22 @@ Linux/macOS: `./start.sh` (e `./start.sh update`).
 - **Stato locale** (indice, impostazioni): `%LOCALAPPDATA%\SecondSelf` — si può cancellare: viene ricostruito.
 - Per cambiarli: copia `.env.example` in `.env` e imposta `SECOND_SELF_VAULT` / `SECOND_SELF_STATE`.
 
-Al primo avvio viene creata la struttura delle cartelle e un **profilo iniziale provvisorio**:
-tutte le voci sono marcate "Da verificare" e i progetti hanno stato "Da confermare".
-Confermale o correggile dall'interfaccia.
+Al primo avvio viene creata solo la struttura delle cartelle con i documenti di sistema:
+**nessun dato personale viene inventato o inserito automaticamente**. Dalla pagina *Primi passi*
+puoi, se vuoi, creare alcune bozze iniziali (profilo, argomenti): sono marcate "Da verificare",
+i progetti hanno stato "Da confermare", e vengono create solo quelle che selezioni.
+
+Nota per chi aggiorna dalla Fase 1: i file di sistema già presenti nella vault (es.
+`00_SYSTEM/SCHEMA.md`) non vengono sovrascritti; la versione aggiornata dello schema è in
+[KNOWLEDGE_SCHEMA.md](KNOWLEDGE_SCHEMA.md). Il modello di progetto viene aggiornato solo se non
+era stato modificato.
+
+## Importare file
+Pagina *Importa* (o trascina i file): `.md .txt .pdf .docx .json .csv`, fino a 50 MB ciascuno.
+Prima vedi l'anteprima e correggi titolo, tipo, cartella, tag e certezza; solo alla conferma i
+documenti vengono scritti nella vault. L'originale (se scegli di conservarlo) va in `99_ASSETS/`
+ed è collegato dal documento. I file già importati vengono riconosciuti dall'impronta.
+Tutto avviene offline; i PDF scansionati (solo immagini) non hanno testo estraibile: niente OCR.
 
 ## Backup (fino alla Fase 4)
 La vault è una normale cartella: per un backup completo basta copiarla (o comprimerla in .zip).
@@ -46,6 +59,7 @@ cd frontend && npm install && npm run dev                               # http:/
 
 ## Test
 ```bash
-cd backend && .venv/bin/python -m pytest -q     # motore: persistenza, storico, conflitti, indice, ricerca
+cd backend && .venv/bin/python -m pytest -q     # 24 test: persistenza, storico, conflitti, indice, ricerca,
+                                                # relazioni, progetti, inbox, importazione, prestazioni (600 documenti)
 cd frontend && npm run build                    # type-check + build dell'interfaccia
 ```

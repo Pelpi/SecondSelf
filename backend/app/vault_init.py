@@ -1,4 +1,4 @@
-"""Vault initialization: folder structure, system documents, templates, seed profile.
+"""Vault initialization: folder structure, system documents, templates, optional onboarding drafts.
 
 Idempotent and non-destructive: an existing file is never overwritten.
 The initial profile is optional: see onboarding_candidates() / onboarding_document().
@@ -211,7 +211,19 @@ tags: [esempio]
 related:
   - altro-documento-id             # oppure {id: altro-id, rel: part_of}
 schema_version: 1
+# facoltativi
+favorite: true                     # preferito
+archived: true                     # archiviato (nascosto dalle viste normali, non cancellato)
+priority: high                     # low, medium, high (progetti)
+start_date: 2026-01-10             # progetti
+target_date: 2026-03-31            # scadenza prevista (progetti)
+objective: Frase sull'obiettivo    # progetti
+inbox_status: unprocessed          # solo elementi della Inbox
+attachments: [99_ASSETS/pdf/2026/ab12cd34-file.pdf]   # originali importati
+source_hash: sha256...             # impronta del file importato (evita duplicati)
 ```
+
+I campi sconosciuti vengono conservati: l'app non li cancella mai.
 
 ## Tipi
 fact, opinion, belief, preference, goal, project, idea, experience, skill, decision,
@@ -225,10 +237,20 @@ person, event, hypothesis, reference, knowledge — più `note` (nota non classi
 - `outdated` — era vero, non è più attuale (non si cancella)
 
 ## Stati dei progetti
-idea, planned, active, on_hold, completed, abandoned, unknown (da confermare).
+idea, planning, active, on_hold, completed, archived, abandoned, unknown (da confermare).
+(`planned` delle versioni precedenti è riconosciuto come `planning`.)
+
+Nei progetti, le attività sono checklist Markdown (`- [ ]` / `- [x]`) sotto `## Attività`
+e le milestone sotto `## Milestone`: l'avanzamento è calcolato da lì.
+
+## Inbox
+Stati: unprocessed, in_review, accepted, rejected, archived.
+Nulla viene scartato in silenzio: un elemento rifiutato resta nella Inbox con il suo stato.
 
 ## Collegamenti
-- Nel frontmatter: `related`.
+- Nel frontmatter: `related`, con tipo facoltativo:
+  related, part_of, supports, contradicts, affects, uses, involves,
+  inspired_by, depends_on, derived_from, mentions.
 - Nel testo: `[[id-del-documento]]` oppure `[[id|testo visibile]]`.
 """),
     "CONVENZIONI.md": ("Convenzioni dei dati", """# Convenzioni dei dati

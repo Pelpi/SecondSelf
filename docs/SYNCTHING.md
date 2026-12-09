@@ -13,7 +13,7 @@ Obiettivo: stessa base di conoscenza sul PC fisso e sul portatile, senza cloud.
 ## Configurazione (una volta)
 
 1. Installa Syncthing su entrambi i computer: <https://syncthing.net/downloads/> (su Windows va bene *SyncTrayzor* o il pacchetto ufficiale). Apri l'interfaccia su <http://127.0.0.1:8384>.
-2. **Inizializza la vault su un solo computer** (es. il fisso): avvia SECOND SELF una volta con `start.bat`. Crea la cartella `SECOND-SELF` con struttura e profilo iniziale. Chiudi l'app.
+2. **Inizializza la vault su un solo computer** (es. il fisso): avvia SECOND SELF una volta con `start.bat`. Crea la cartella `SECOND-SELF` con la struttura e i documenti di sistema (nessun dato personale). Chiudi l'app.
 3. Sul fisso, in Syncthing: *Aggiungi cartella* → percorso `C:\Users\<te>\SECOND-SELF`, etichetta `SECOND-SELF`.
    - Scheda *Versionamento file*: consigliato **Versionamento semplice** (rete di sicurezza in più).
 4. Collega i dispositivi: sul fisso *Azioni → Mostra ID*, sul portatile *Aggiungi dispositivo remoto* e incolla l'ID. Accetta su entrambi.

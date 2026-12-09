@@ -1,4 +1,4 @@
-# Knowledge schema (v1)
+# Knowledge schema (v1, Phase 2 fields)
 
 Each knowledge item is one Markdown file with YAML frontmatter. The same schema is described
 inside every vault in `00_SYSTEM/SCHEMA.md`, so the data documents itself.
@@ -22,6 +22,17 @@ related:                         # explicit relationships
   - {id: seed-agatha, rel: inspired_by}
 aliases: []                      # optional alternative titles
 schema_version: 1
+# optional, Phase 2
+favorite: true                   # shown in Favorites
+archived: true                   # hidden from normal views; restorable; never deleted
+priority: high                   # low | medium | high (projects)
+start_date: 2026-01-10           # projects
+target_date: 2026-03-31          # projects — deadline shown on Projects / Dashboard
+objective: One-sentence goal     # projects
+inbox_status: unprocessed        # Inbox items only
+attachments:                     # files copied by the importer, relative to the vault root
+  - 99_ASSETS/pdf/2026/ab12cd34-report.pdf
+source_hash: 3f9a…               # SHA-256 of the imported original (duplicate detection)
 ---
 ```
 
@@ -43,24 +54,52 @@ event, hypothesis, reference, knowledge` (from the specification) plus:
 | `outdated` | was true, is no longer current — kept for history, never deleted |
 
 ## Statuses
-* projects: `idea, planned, active, on_hold, completed, abandoned, unknown`
-* other: `draft, current, unprocessed, processed, archived`
+* projects: `idea, planning, active, on_hold, completed, archived, abandoned, unknown`
+  (`planned` from Phase 1 is read as `planning`)
+* other documents: `draft, current, superseded`
+* Inbox (`inbox_status`): `unprocessed, in_review, accepted, rejected, archived`
+
+Statuses are free text in the files; these are the values the UI recognizes.
+
+## Projects
+Tasks are Markdown checklist items (`- [ ]` / `- [x]`) in the body — under `## Attività` by
+convention; checklist items under a heading containing "Milestone" are milestones. The index derives
+`tasks_total`, `tasks_done` and `progress` from them; nothing is stored twice. Ticking a box in the
+preview edits that exact line of the file.
+
+## Inbox workflow
+Capture kinds and their suggested type: note → `note`, document → `knowledge`, idea → `idea`,
+link → `reference`, project note → `project`, decision → `decision`, info → `fact`.
+An item stays in `01_INBOX/` with its `inbox_status` until it is converted: conversion moves the
+file to the chosen section, sets type/category/tags/confidence, removes `inbox_status` and keeps the
+same `id`. Rejected items are kept (status `rejected`), never deleted silently.
+
+## Attachments & import
+Imported originals live in `99_ASSETS/<kind>/<year>/<hash8>-<filename>` and are listed in
+`attachments`. The document body ends with a `## Fonte` section linking the original with a
+relative path, so the link also works in Obsidian. `source` is `import:<filename>`.
 
 ## Identity aspects
 `who_i_am, background, education, professional_experience, interests, personality, values,
 ambitions, strengths, weaknesses, learning_preferences, aesthetic_preferences, thinking_style, philosophy`
 
 ## Links
-* Frontmatter `related` (typed relationships).
+* Frontmatter `related` (typed relationships). Relation types:
+  `related, part_of, supports, contradicts, affects, uses, involves, inspired_by, depends_on,
+  derived_from, mentions`.
 * Inline `[[id]]` or `[[id|label]]` in the body (relationship `mentions`). Title matches also resolve.
+* Backlinks are computed by the index (not written into the target file).
 
 ## Dates
 `created`/`updated` are record dates; `event_date` is the real-world date. The Timeline lets
 you switch between the three, so "when it happened" is never confused with "when I wrote it down".
 
-## History
-App edits save the previous version as `00_SYSTEM/_history/<id>/<YYYYMMDDTHHMMSS>-<device>.md`
-plus a `.json` sidecar (`reason`, `device`, `previous_hash`, `new_hash`, `action`).
+## History & activity
+Every action through the app (except toggling a favorite) writes `00_SYSTEM/_history/<id>/<YYYYMMDDTHHMMSS>-<device>-<rand>.json`
+(`action`, `reason`, `device`, `title`, `path`, hashes). Actions: create, update, patch (metadata),
+archive, restore, duplicate, relate, unrelate, task, capture, convert, import, trash, onboarding and
+inbox_<status>. When the content changes, the previous version is also saved as a `.md` snapshot next to
+it. The Dashboard activity feed and the per-document history are read from these files.
 
 ## Reserved folders (not indexed)
 Any folder starting with `_` or `.`: `00_SYSTEM/_history`, `_templates`, `_trash`, `_conflicts`.
