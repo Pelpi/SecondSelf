@@ -1,12 +1,12 @@
 """Vault initialization: folder structure, system documents, templates, seed profile.
 
 Idempotent and non-destructive: an existing file is never overwritten.
-The seed profile is applied once per vault (marker: 00_SYSTEM/_seed_applied.md).
+The initial profile is optional: see onboarding_candidates() / onboarding_document().
 """
 from __future__ import annotations
 
 from .schema import SECTIONS
-from .storage import Vault, serialize, today
+from .storage import Vault, serialize, slugify, today
 
 SUBFOLDERS = {
     "01_IDENTITY": [],
@@ -35,8 +35,7 @@ STIGNORE = """// Syncthing ignore patterns for SECOND SELF
 (?d)desktop.ini
 """
 
-TEMPLATES = {
-    "project": """# {{title}}
+OLD_PROJECT_TEMPLATE = """# {{title}}
 
 ## Descrizione
 
@@ -45,7 +44,32 @@ TEMPLATES = {
 ## Idee
 
 ## Task e milestone
-- [ ]
+- [ ] 
+
+## Competenze correlate
+
+## Persone coinvolte
+
+## Documenti
+
+## Storico
+- {{today}} — Creato.
+
+## Fonti
+"""
+
+TEMPLATES = {
+    "project": """# {{title}}
+
+## Descrizione
+
+## Obiettivo
+
+## Attività
+
+## Milestone
+
+## Idee
 
 ## Competenze correlate
 
@@ -235,7 +259,7 @@ Quando usi questa base di conoscenza:
 SEED = [
     # (folder, filename, frontmatter extras, body)
     ("01_IDENTITY", "chi-sono", {
-        "title": "Chi sono — profilo provvisorio", "type": "fact", "identity_aspect": "who_i_am",
+        "id": "seed-chi-sono", "title": "Chi sono — profilo provvisorio", "type": "fact", "identity_aspect": "who_i_am",
         "tags": ["profilo", "da-confermare"],
         "related": ["seed-formazione", "seed-interessi", "seed-esperienza-it"]},
      """# Chi sono — profilo provvisorio
@@ -410,18 +434,64 @@ def init_vault(vault: Vault) -> list[str]:
 
     _write_if_missing(vault, ".stignore", STIGNORE)
 
-    marker = "00_SYSTEM/_seed_applied.md"
-    if not vault.abs(marker).exists():
-        for folder, name, extra, body in SEED:
-            fm = {"id": extra.get("id") or f"seed-{name}", "category": None, "status": None,
-                  "created": today(), "updated": today(), "source": "seed_profile",
-                  "confidence": "unverified", "schema_version": 1, **extra}
-            fm["id"] = extra.get("id") or ("seed-chi-sono" if name == "chi-sono" else f"seed-{name}")
-            if not fm.get("category"):
-                fm["category"] = SECTIONS[folder.split("/")[0]]["label"].lower()
-            rel = f"{folder}/{name}.md"
-            if _write_if_missing(vault, rel, serialize(fm, body)):
-                created.append(rel)
-        vault.write_atomic(marker, f"Profilo iniziale applicato il {today()}. "
-                                   "Non eliminare: impedisce di ricreare le voci iniziali.\n")
+    # Upgrade the Phase 1 project template (untouched copies only) so milestones are recognized.
+    tpl = vault.abs("00_SYSTEM/_templates/project.md")
+    norm = lambda t: [ln.rstrip() for ln in t.strip().splitlines()]  # noqa: E731
+    if tpl.exists() and norm(tpl.read_text(encoding="utf-8")) == norm(OLD_PROJECT_TEMPLATE):
+        vault.write_atomic("00_SYSTEM/_templates/project.md", TEMPLATES["project"])
     return created
+
+
+# -- optional onboarding -----------------------------------------------------------------
+TOPICS = [
+    ("topic-background", "01_IDENTITY", "Identità e background", "fact", "background",
+     ["Dove sei cresciuto/a e quali esperienze ti hanno formato?", "Quali momenti consideri decisivi?"]),
+    ("topic-competenze-tecniche", "03_KNOWLEDGE/tecnologia", "Competenze tecniche", "skill", None,
+     ["Quali linguaggi, strumenti e tecnologie conosci? A che livello?", "Dove li hai usati?"]),
+    ("topic-stampa-3d", "03_KNOWLEDGE/ingegneria", "Stampa 3D e sviluppo prodotto", "knowledge", None,
+     ["Che stampanti, materiali e software usi?", "Cosa hai imparato finora?"]),
+    ("topic-scrittura-creativa", "05_CREATIVE/scrittura", "Scrittura creativa", "experience", None,
+     ["Cosa scrivi e da quanto tempo?", "Quali progetti di scrittura hai avviato o concluso?"]),
+    ("topic-idee-business", "06_PROFESSIONAL/modelli-di-business", "Idee di business", "idea", None,
+     ["Quali idee di business hai avuto?", "Quali hai provato, e con quale esito?"]),
+    ("topic-obiettivi", "08_GOALS", "Obiettivi personali", "goal", "ambitions",
+     ["Cosa vuoi ottenere nei prossimi 12 mesi?", "E nei prossimi 5 anni?"]),
+    ("topic-preferenze", "09_PREFERENCES", "Preferenze personali", "preference", "aesthetic_preferences",
+     ["Quali strumenti, stili e modi di lavorare preferisci?", "Cosa ti ispira?"]),
+]
+
+
+def onboarding_candidates() -> list[dict]:
+    out = []
+    for folder, name, extra, body in SEED:
+        out.append({"key": extra["id"], "title": extra["title"], "type": extra["type"], "folder": folder,
+                    "group": "known", "description": "Bozza basata su informazioni preliminari: da confermare.",
+                    "preview": body})
+    for key, folder, title, type_, aspect, questions in TOPICS:
+        out.append({"key": key, "title": title, "type": type_, "folder": folder, "group": "topic",
+                    "description": "Documento vuoto con domande guida: lo compili tu.",
+                    "preview": "\n".join(f"- {q}" for q in questions)})
+    return out
+
+
+def onboarding_document(key: str) -> tuple[str, dict, str] | None:
+    """(relative path, frontmatter, body) of an onboarding candidate. Content is always a draft."""
+    for folder, name, extra, body in SEED:
+        if extra["id"] == key:
+            fm = {"category": SECTIONS[folder.split("/")[0]]["label"].lower(), "status": None,
+                  "created": today(), "updated": today(), "source": "onboarding",
+                  "confidence": "unverified", "schema_version": 1, **extra}
+            return f"{folder}/{name}.md", fm, body
+    for k, folder, title, type_, aspect, questions in TOPICS:
+        if k == key:
+            fm = {"id": k, "title": title, "type": type_,
+                  "category": SECTIONS[folder.split("/")[0]]["label"].lower(), "status": "draft",
+                  "created": today(), "updated": today(), "source": "onboarding",
+                  "confidence": "unverified", "identity_aspect": aspect, "tags": ["onboarding"],
+                  "schema_version": 1}
+            body = (f"# {title}\n\n> Bozza da completare: nessuna informazione è stata inserita "
+                    "automaticamente. Quando il contenuto è corretto, imposta la certezza su "
+                    "“Confermato”.\n\n## Domande guida\n" + "\n".join(f"- {q}" for q in questions)
+                    + "\n\n## Risposte\n\n")
+            return f"{folder}/{slugify(title)}.md", fm, body
+    return None

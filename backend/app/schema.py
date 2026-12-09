@@ -40,8 +40,28 @@ class Confidence(str, Enum):
 
 
 # Statuses are free text in the files; these are the recognized values.
-PROJECT_STATUSES = ["idea", "planned", "active", "on_hold", "completed", "abandoned", "unknown"]
-GENERIC_STATUSES = ["draft", "current", "unprocessed", "processed", "archived"]
+# "planned" (Phase 1) is still recognized as a synonym of "planning".
+PROJECT_STATUSES = ["idea", "planning", "active", "on_hold", "completed", "archived", "abandoned", "unknown"]
+GENERIC_STATUSES = ["draft", "current", "superseded"]
+INBOX_STATUSES = ["unprocessed", "in_review", "accepted", "rejected", "archived"]
+PRIORITIES = ["low", "medium", "high"]
+
+# Typed relationships between documents (frontmatter `related: [{id, rel}]`).
+RELATION_TYPES = ["related", "part_of", "supports", "contradicts", "affects", "uses", "involves",
+                  "inspired_by", "depends_on", "derived_from", "mentions"]
+
+# Capture methods of the Inbox -> suggested type.
+CAPTURE_KINDS = {"note": "note", "document": "knowledge", "idea": "idea", "link": "reference",
+                 "project_note": "project", "decision": "decision", "info": "fact"}
+
+# Italian names of the types, indexed for search ("progetto" finds projects).
+TYPE_LABELS_IT = {
+    "fact": "fatto", "opinion": "opinione", "belief": "convinzione", "preference": "preferenza",
+    "goal": "obiettivo", "project": "progetto", "idea": "idea", "experience": "esperienza",
+    "skill": "competenza", "decision": "decisione", "person": "persona", "event": "evento",
+    "hypothesis": "ipotesi", "reference": "riferimento", "knowledge": "conoscenza", "note": "nota",
+    "system": "sistema",
+}
 
 # Aspects of the identity profile (section 8 of the specification).
 IDENTITY_ASPECTS = [
@@ -88,8 +108,10 @@ SECTIONS: dict[str, dict[str, Any]] = {
 
 # Canonical frontmatter key order when writing files. Unknown keys are kept, after these.
 FIELD_ORDER = [
-    "id", "title", "type", "category", "status", "created", "updated", "event_date",
-    "source", "confidence", "identity_aspect", "tags", "related", "aliases", "schema_version",
+    "id", "title", "type", "category", "status", "priority", "created", "updated", "event_date",
+    "start_date", "target_date", "objective", "progress", "source", "confidence", "identity_aspect",
+    "inbox_status", "suggested_type", "suggested_category", "favorite", "archived", "tags", "related",
+    "aliases", "attachments", "source_hash", "schema_version",
 ]
 
 
@@ -107,6 +129,7 @@ class DocumentIn(BaseModel):
     tags: list[str] = []
     related: list[Any] = []
     body: Optional[str] = None             # if None, the type template is used
+    extra: dict[str, Any] = {}             # type-specific fields (priority, target_date, ...)
 
 
 class DocumentUpdate(BaseModel):
@@ -117,5 +140,49 @@ class DocumentUpdate(BaseModel):
 
 
 class CaptureIn(BaseModel):
-    text: str = Field(min_length=1)
+    text: str = ""
     title: Optional[str] = None
+    kind: str = "note"                      # one of CAPTURE_KINDS
+    url: Optional[str] = None
+    source: Optional[str] = None
+
+
+class PatchIn(BaseModel):
+    """Field-level change applied to the current version of a file (no base hash needed)."""
+    set: dict[str, Any] = {}
+    unset: list[str] = []
+    reason: Optional[str] = None
+
+
+class RelationIn(BaseModel):
+    target: str
+    rel: str = "related"
+
+
+class ConvertIn(BaseModel):
+    title: str = Field(min_length=1)
+    type: KType
+    section: str
+    subfolder: Optional[str] = None
+    category: Optional[str] = None
+    tags: list[str] = []
+    confidence: Confidence = Confidence.confirmed
+    status: Optional[str] = None
+
+
+class TaskToggleIn(BaseModel):
+    line: int                               # 0-based line index inside the body
+    done: bool
+    base_hash: str
+
+
+class ImportItem(BaseModel):
+    token: str                              # staging id returned by the preview
+    title: str = Field(min_length=1)
+    type: KType = KType.reference
+    section: str = "03_KNOWLEDGE"
+    category: Optional[str] = None
+    tags: list[str] = []
+    confidence: Confidence = Confidence.extracted
+    keep_attachment: bool = True
+    allow_duplicate: bool = False

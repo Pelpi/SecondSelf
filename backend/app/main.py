@@ -8,21 +8,25 @@ from __future__ import annotations
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings, load_settings
+from .importer import ImportError_, Importer
 from .indexer import Index
 from .knowledge import ConflictError, Knowledge, NotFound
-from .schema import (GENERIC_STATUSES, IDENTITY_ASPECTS, PROJECT_STATUSES, SECTIONS, CaptureIn,
-                     Confidence, DocumentIn, DocumentUpdate, KType)
+from .schema import (CAPTURE_KINDS, GENERIC_STATUSES, IDENTITY_ASPECTS, INBOX_STATUSES, PRIORITIES,
+                     PROJECT_STATUSES, RELATION_TYPES, SECTIONS, CaptureIn, Confidence, ConvertIn,
+                     DocumentIn, DocumentUpdate, ImportItem, KType, PatchIn, RelationIn, TaskToggleIn)
 from .storage import StorageError, Vault
-from .vault_init import init_vault
+from .vault_init import init_vault, onboarding_candidates, onboarding_document
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -36,6 +40,7 @@ class Runtime:
         self.created_on_init = init_vault(self.vault)
         self.index = Index(settings.index_db, self.vault)
         self.knowledge = Knowledge(self.vault, self.index, settings.device_name)
+        self.importer = Importer(self.knowledge, settings.state_dir / "import_staging")
         self.started_at = time.time()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -43,8 +48,8 @@ class Runtime:
     def start_watcher(self) -> None:
         """Poll the vault for external changes (Syncthing, other editors).
 
-        Polling is deliberate: it is reliable on every OS and on network/synced
-        folders, where filesystem notifications are often lost.
+        Polling is deliberate: it is reliable on every OS and on synced folders,
+        where filesystem notifications are often lost.
         """
         def loop():
             while not self._stop.wait(self.settings.scan_interval):
@@ -80,6 +85,35 @@ async def lifespan(app: FastAPI):
     rt.stop()
 
 
+class Flag(BaseModel):
+    value: bool = True
+    reason: Optional[str] = None
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+class CommitIn(BaseModel):
+    items: list[ImportItem]
+
+
+class KeysIn(BaseModel):
+    keys: list[str]
+
+
+def _call(fn, *args, **kwargs):
+    """Map engine exceptions to HTTP errors."""
+    try:
+        return fn(*args, **kwargs)
+    except NotFound:
+        raise HTTPException(404, "Documento non trovato")
+    except ConflictError as e:
+        raise HTTPException(409, str(e))
+    except (ValueError, StorageError, ImportError_) as e:
+        raise HTTPException(400, str(e))
+
+
 def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     """`runtime` may be injected (tests); otherwise it is built at startup."""
     global rt
@@ -95,17 +129,12 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
         r = get_rt()
         s = r.index.status
         return {
-            "version": __version__,
-            "vault_dir": str(r.settings.vault_dir),
-            "state_dir": str(r.settings.state_dir),
-            "index_db": str(r.settings.index_db),
-            "device_name": r.settings.device_name,
-            "ai_mode": "local",
+            "version": __version__, "vault_dir": str(r.settings.vault_dir),
+            "state_dir": str(r.settings.state_dir), "index_db": str(r.settings.index_db),
+            "device_name": r.settings.device_name, "ai_mode": "local",
             "documents": r.index.scalar("SELECT count(*) FROM documents"),
             "index": {k: s[k] for k in ("state", "last_scan_at", "last_scan_ms", "last_changes")},
-            "conflicts": s["conflicts"],
-            "errors": s["errors"],
-            "duplicate_ids": s["duplicate_ids"],
+            "conflicts": s["conflicts"], "errors": s["errors"], "duplicate_ids": s["duplicate_ids"],
             "scan_interval": r.settings.scan_interval,
         }
 
@@ -123,8 +152,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
             "sections": [{"key": k, **v} for k, v in SECTIONS.items()],
             "types": [t.value for t in KType],
             "confidences": [c.value for c in Confidence],
-            "project_statuses": PROJECT_STATUSES,
-            "generic_statuses": GENERIC_STATUSES,
+            "project_statuses": PROJECT_STATUSES, "generic_statuses": GENERIC_STATUSES,
+            "inbox_statuses": INBOX_STATUSES, "priorities": PRIORITIES,
+            "relation_types": RELATION_TYPES, "capture_kinds": list(CAPTURE_KINDS),
             "identity_aspects": IDENTITY_ASPECTS,
         }
 
@@ -132,24 +162,39 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     @app.get("/api/documents")
     def list_documents(section: Optional[str] = None, type: Optional[str] = None,
                        status: Optional[str] = None, tag: Optional[str] = None,
-                       aspect: Optional[str] = None, sort: str = "updated",
+                       aspect: Optional[str] = None, category: Optional[str] = None,
+                       inbox_status: Optional[str] = None, favorite: bool = False,
+                       archived: str = "exclude", sort: str = "updated",
                        limit: int = Query(200, ge=1, le=20000), include_system: bool = False):
         return get_rt().index.list_docs(section, type, status, tag, aspect, sort, limit,
-                                        exclude_system=not include_system)
+                                        exclude_system=not include_system, category=category,
+                                        inbox_status=inbox_status, favorite=favorite, archived=archived)
+
+    @app.get("/api/library")
+    def library(type: Optional[str] = None, tag: Optional[str] = None, category: Optional[str] = None,
+                section: Optional[str] = None, favorite: bool = False, archived: str = "exclude",
+                date_field: str = "updated", date_from: Optional[str] = None, date_to: Optional[str] = None,
+                sort: str = "updated", limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0),
+                include_inbox: bool = False):
+        f = dict(type=type, tag=tag, category=category, section=section, favorite=favorite,
+                 archived=archived, date_field=date_field, date_from=date_from, date_to=date_to,
+                 exclude_inbox=not include_inbox)
+        ix = get_rt().index
+        items, total = ix.query_docs(sort=sort, limit=limit, offset=offset, **f)
+        return {"items": items, "total": total, "offset": offset, "facets": ix.facets(**f),
+                "counts": {
+                    "all": ix.query_docs(limit=1, exclude_inbox=True)[1],
+                    "favorites": ix.query_docs(limit=1, favorite=True, exclude_inbox=True)[1],
+                    "archived": ix.query_docs(limit=1, archived="only")[1],
+                }}
 
     @app.get("/api/documents/{doc_id}")
     def get_document(doc_id: str):
-        try:
-            return get_rt().knowledge.get(doc_id)
-        except NotFound:
-            raise HTTPException(404, "Documento non trovato")
+        return _call(get_rt().knowledge.get, doc_id)
 
     @app.post("/api/documents", status_code=201)
     def create_document(data: DocumentIn):
-        try:
-            return get_rt().knowledge.create(data)
-        except (ValueError, StorageError) as e:
-            raise HTTPException(400, str(e))
+        return _call(get_rt().knowledge.create, data)
 
     @app.put("/api/documents/{doc_id}")
     def update_document(doc_id: str, data: DocumentUpdate):
@@ -160,13 +205,45 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
         except ConflictError as e:
             return JSONResponse(status_code=409, content={
                 "detail": str(e), "current_hash": e.current_hash, "saved_copy": e.saved_copy})
+        except (ValueError, StorageError) as e:
+            raise HTTPException(400, str(e))
+
+    @app.patch("/api/documents/{doc_id}")
+    def patch_document(doc_id: str, data: PatchIn):
+        return _call(get_rt().knowledge.patch, doc_id, data.set, data.unset, data.reason)
 
     @app.delete("/api/documents/{doc_id}")
     def trash_document(doc_id: str, reason: Optional[str] = None):
-        try:
-            return {"moved_to": get_rt().knowledge.trash(doc_id, reason)}
-        except NotFound:
-            raise HTTPException(404, "Documento non trovato")
+        return {"moved_to": _call(get_rt().knowledge.trash, doc_id, reason)}
+
+    @app.post("/api/documents/{doc_id}/visit")
+    def visit(doc_id: str):
+        get_rt().index.touch(doc_id)
+        return {"ok": True}
+
+    @app.post("/api/documents/{doc_id}/favorite")
+    def favorite(doc_id: str, data: Flag):
+        return _call(get_rt().knowledge.set_favorite, doc_id, data.value)
+
+    @app.post("/api/documents/{doc_id}/archive")
+    def archive(doc_id: str, data: Flag):
+        return _call(get_rt().knowledge.set_archived, doc_id, data.value, data.reason)
+
+    @app.post("/api/documents/{doc_id}/duplicate", status_code=201)
+    def duplicate(doc_id: str):
+        return _call(get_rt().knowledge.duplicate, doc_id)
+
+    @app.post("/api/documents/{doc_id}/relations")
+    def add_relation(doc_id: str, data: RelationIn):
+        return _call(get_rt().knowledge.add_relation, doc_id, data.target, data.rel)
+
+    @app.delete("/api/documents/{doc_id}/relations/{target}")
+    def remove_relation(doc_id: str, target: str):
+        return _call(get_rt().knowledge.remove_relation, doc_id, target)
+
+    @app.post("/api/documents/{doc_id}/tasks")
+    def toggle_task(doc_id: str, data: TaskToggleIn):
+        return _call(get_rt().knowledge.toggle_task, doc_id, data.line, data.done, data.base_hash)
 
     @app.get("/api/history")
     def snapshot(path: str):
@@ -175,65 +252,174 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
         except (NotFound, FileNotFoundError, StorageError):
             raise HTTPException(404, "Versione non trovata")
 
-    @app.post("/api/inbox/capture", status_code=201)
-    def capture(data: CaptureIn):
-        return get_rt().knowledge.capture(data)
-
-    @app.get("/api/search")
-    def search(q: str, type: Optional[str] = None, section: Optional[str] = None,
-               limit: int = Query(30, le=200)):
-        return get_rt().index.search(q, type, section, limit)
-
     @app.get("/api/tags")
     def tags():
         return get_rt().index._rows(
-            "SELECT tag, count(*) AS n FROM tags GROUP BY tag ORDER BY n DESC, tag LIMIT 500")
+            "SELECT t.tag, count(*) AS n FROM tags t JOIN documents d ON d.path = t.path "
+            "WHERE d.archived = 0 GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT 1000")
+
+    @app.get("/api/categories")
+    def categories():
+        return get_rt().index._rows(
+            "SELECT category, count(*) AS n FROM documents WHERE category IS NOT NULL AND archived = 0 "
+            "AND COALESCE(type,'') != 'system' GROUP BY lower(category) ORDER BY n DESC")
+
+    @app.get("/api/assets")
+    def asset(path: str):
+        r = get_rt()
+        if not path.startswith("99_ASSETS/") or ".." in path:
+            raise HTTPException(404)
+        try:
+            p = r.vault.abs(path)
+        except StorageError:
+            raise HTTPException(404)
+        if not p.is_file():
+            raise HTTPException(404, "Allegato non trovato")
+        return FileResponse(p)
+
+    # -- inbox -----------------------------------------------------------------
+    @app.post("/api/inbox/capture", status_code=201)
+    def capture(data: CaptureIn):
+        return _call(get_rt().knowledge.capture, data)
+
+    @app.get("/api/inbox")
+    def inbox(status: str = "unprocessed", limit: int = Query(500, le=5000)):
+        ix = get_rt().index
+        counts = {r["inbox_status"]: r["n"] for r in ix._rows(
+            "SELECT inbox_status, count(*) AS n FROM documents WHERE inbox_status IS NOT NULL GROUP BY inbox_status")}
+        items, _ = ix.query_docs(sort="created" if status != "unprocessed" else "modified", limit=limit,
+                                 inbox_status=status, archived="include", exclude_system=False)
+        return {"items": items, "counts": {s: counts.get(s, 0) for s in INBOX_STATUSES}}
+
+    @app.post("/api/inbox/{doc_id}/status")
+    def inbox_status(doc_id: str, data: StatusIn):
+        return _call(get_rt().knowledge.set_inbox_status, doc_id, data.status)
+
+    @app.post("/api/inbox/{doc_id}/convert")
+    def inbox_convert(doc_id: str, data: ConvertIn):
+        return _call(get_rt().knowledge.convert, doc_id, data)
+
+    # -- search ------------------------------------------------------------------
+    @app.get("/api/search")
+    def search(q: str, type: Optional[str] = None, section: Optional[str] = None,
+               category: Optional[str] = None, tag: Optional[str] = None,
+               date_from: Optional[str] = None, date_to: Optional[str] = None,
+               archived: str = "include", limit: int = Query(30, le=200)):
+        return get_rt().index.search(q, limit=limit, type=type, section=section, category=category, tag=tag,
+                                     date_from=date_from, date_to=date_to, archived=archived)
+
+    @app.get("/api/search/suggest")
+    def suggest(q: str):
+        return get_rt().index.suggest(q)
+
+    # -- projects & graph ------------------------------------------------------------
+    @app.get("/api/projects")
+    def projects():
+        ix = get_rt().index
+        items = ix.list_docs(type_="project", limit=5000, archived="include")
+        soon = (date.today() + timedelta(days=30)).isoformat()
+        open_ = [p for p in items if not p["archived"] and p["status"] not in ("completed", "archived", "abandoned")]
+        return {
+            "items": items,
+            "deadlines": sorted([p for p in open_ if p["target_date"] and p["target_date"] <= soon],
+                                key=lambda p: p["target_date"]),
+            "counts": {s: sum(1 for p in items if p["status"] == s and not p["archived"]) for s in PROJECT_STATUSES},
+        }
+
+    @app.get("/api/graph")
+    def graph(include_archived: bool = False):
+        return get_rt().index.graph(include_archived)
 
     # -- dashboard ---------------------------------------------------------------
+    @app.get("/api/activity")
+    def activity(limit: int = Query(30, le=200)):
+        return get_rt().index.activity(limit)
+
     @app.get("/api/dashboard")
     def dashboard():
         ix = get_rt().index
         q = ix.scalar
-        not_sys = "COALESCE(type,'') != 'system'"
-        aspects_covered = [r["identity_aspect"] for r in ix._rows(
-            "SELECT DISTINCT identity_aspect FROM documents WHERE identity_aspect IS NOT NULL")]
-        connections = ix._rows(
-            "SELECT l.target, l.rel, d.id AS src_id, d.title AS src_title, d.updated "
-            "FROM links l JOIN documents d ON d.path = l.src_path "
-            f"WHERE {not_sys.replace('type', 'd.type')} "
-            "ORDER BY COALESCE(d.updated, d.created, '') DESC LIMIT 40")
-        recent_conn = []
-        for c in connections:
-            tgt = ix.resolve(c["target"])
-            if tgt:
-                recent_conn.append({"src_id": c["src_id"], "src_title": c["src_title"],
-                                    "dst_id": tgt["id"], "dst_title": tgt["title"], "rel": c["rel"]})
-            if len(recent_conn) >= 8:
-                break
+        live = "COALESCE(type,'') != 'system' AND archived = 0 AND (inbox_status IS NULL OR inbox_status='accepted')"
+        total = q(f"SELECT count(*) FROM documents WHERE {live}")
         return {
             "metrics": {
-                "documents": q(f"SELECT count(*) FROM documents WHERE {not_sys}"),
-                "active_projects": q("SELECT count(*) FROM documents WHERE type='project' AND status='active'"),
-                "projects": q("SELECT count(*) FROM documents WHERE type='project'"),
-                "ideas": q("SELECT count(*) FROM documents WHERE type='idea'"),
-                "skills": q("SELECT count(*) FROM documents WHERE type='skill'"),
-                "people": q("SELECT count(*) FROM documents WHERE type='person'"),
+                "documents": total,
+                "active_projects": q("SELECT count(*) FROM documents WHERE type='project' AND status='active' AND archived=0"),
+                "projects": q("SELECT count(*) FROM documents WHERE type='project' AND archived=0"),
+                "inbox": q("SELECT count(*) FROM documents WHERE inbox_status='unprocessed'"),
+                "in_review": q("SELECT count(*) FROM documents WHERE inbox_status='in_review'"),
                 "links": q("SELECT count(*) FROM (SELECT DISTINCT src_path, target FROM links)"),
-                "inbox": q("SELECT count(*) FROM documents WHERE section='12_INBOX' AND "
-                           f"{not_sys} AND COALESCE(status,'unprocessed')='unprocessed'"),
-                "unverified": q("SELECT count(*) FROM documents WHERE confidence IN ('unverified','inferred')"),
-                "identity_aspects_covered": len(aspects_covered),
+                "favorites": q("SELECT count(*) FROM documents WHERE favorite=1 AND archived=0"),
+                "unverified": q(f"SELECT count(*) FROM documents WHERE {live} AND confidence IN ('unverified','inferred')"),
+                "identity_aspects_covered": q("SELECT count(DISTINCT identity_aspect) FROM documents "
+                                              "WHERE identity_aspect IS NOT NULL AND archived = 0"),
                 "identity_aspects_total": len(IDENTITY_ASPECTS),
-                "words": q(f"SELECT COALESCE(sum(word_count),0) FROM documents WHERE {not_sys}"),
+                "words": q(f"SELECT COALESCE(sum(word_count),0) FROM documents WHERE {live}"),
             },
-            "active_projects": ix.list_docs(type_="project", status="active", limit=8),
-            "projects_to_review": ix.list_docs(type_="project", status="unknown", limit=8),
-            "recent": ix.list_docs(sort="updated", limit=10, exclude_system=True),
-            "inbox": ix.list_docs(section="12_INBOX", status="unprocessed", limit=8, exclude_system=True),
-            "goals": [g for g in ix.list_docs(type_="goal", sort="event", limit=20)
-                      if g.get("status") not in ("completed", "abandoned")][:6],
-            "recent_connections": recent_conn,
+            "by_type": ix._rows(f"SELECT type, count(*) AS n FROM documents WHERE {live} GROUP BY type ORDER BY n DESC"),
+            "continue": ix.recently_opened(8),
+            "favorites": ix.list_docs(favorite=True, limit=8),
+            "active_projects": ix.list_docs(type_="project", status="active", limit=6),
+            "projects_to_review": ix.list_docs(type_="project", status="unknown", limit=6),
+            "recent_modified": ix.list_docs(sort="modified", limit=8, exclude_inbox=True),
+            "recent_created": ix.list_docs(sort="created", limit=8, exclude_inbox=True),
+            "inbox": ix.list_docs(inbox_status="unprocessed", limit=6, exclude_system=False, sort="modified"),
+            "activity": ix.activity(12),
+            "is_empty": total == 0,
         }
+
+    # -- import ---------------------------------------------------------------------
+    @app.post("/api/import/preview")
+    async def import_preview(files: list[UploadFile] = File(...)):
+        imp = get_rt().importer
+        out = []
+        for f in files:
+            data = await f.read()
+            try:
+                out.append({"ok": True, **imp.stage(f.filename or "file", data)})
+            except ImportError_ as e:
+                out.append({"ok": False, "filename": f.filename, "error": str(e)})
+        return out
+
+    @app.post("/api/import/commit")
+    def import_commit(data: CommitIn):
+        imp = get_rt().importer
+        results = []
+        for item in data.items:
+            try:
+                results.append(imp.commit(item))
+            except (ImportError_, ValueError, StorageError) as e:
+                results.append({"status": "error", "error": str(e), "token": item.token})
+        return results
+
+    @app.delete("/api/import/{token}")
+    def import_discard(token: str):
+        _call(get_rt().importer.discard, token)
+        return {"ok": True}
+
+    # -- onboarding ------------------------------------------------------------------
+    @app.get("/api/onboarding")
+    def onboarding():
+        r = get_rt()
+        return [{**c, "exists": bool(r.index.get_by_id(c["key"]))} for c in onboarding_candidates()]
+
+    @app.post("/api/onboarding")
+    def onboarding_apply(data: KeysIn):
+        r = get_rt()
+        created = []
+        for key in data.keys:
+            spec = onboarding_document(key)
+            if not spec or r.index.get_by_id(key):
+                continue
+            rel, fm, body = spec
+            with r.knowledge.lock:
+                if r.vault.abs(rel).exists():
+                    continue
+                h = r.vault.write_doc(rel, fm, body)
+                r.knowledge._log(key, "onboarding", fm["title"], "Bozza creata dall'onboarding", path=rel, new_hash=h)
+                r.index.index_path(rel)
+            created.append(key)
+        return {"created": created}
 
     # -- frontend ----------------------------------------------------------------
     if FRONTEND_DIST.exists():
