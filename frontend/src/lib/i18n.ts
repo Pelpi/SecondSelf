@@ -1,0 +1,64 @@
+// Internationalization. Italian is the initial language; add a dictionary with the
+// same shape (e.g. `en`) and register it in `dictionaries` to support another one.
+
+const it = {
+  nav: {
+    dashboard: "Dashboard", identity: "La mia identità", knowledge: "Conoscenza", projects: "Progetti",
+    ideas: "Idee", timeline: "Cronologia", relationships: "Relazioni", graph: "Grafo della conoscenza",
+    inbox: "Inbox", assistant: "Assistente AI", settings: "Impostazioni",
+  },
+  type: {
+    fact: "Fatto", opinion: "Opinione", belief: "Convinzione", preference: "Preferenza", goal: "Obiettivo",
+    project: "Progetto", idea: "Idea", experience: "Esperienza", skill: "Competenza", decision: "Decisione",
+    person: "Persona", event: "Evento", hypothesis: "Ipotesi", reference: "Riferimento",
+    knowledge: "Conoscenza", note: "Nota", system: "Sistema",
+  } as Record<string, string>,
+  status: {
+    idea: "Idea", planned: "Pianificato", active: "Attivo", on_hold: "In pausa", completed: "Completato",
+    abandoned: "Abbandonato", unknown: "Da confermare", draft: "Bozza", current: "In vigore",
+    unprocessed: "Da elaborare", processed: "Elaborato", archived: "Archiviato",
+  } as Record<string, string>,
+  confidence: {
+    confirmed: "Confermato", extracted: "Estratto da fonte", inferred: "Interpretazione AI",
+    unverified: "Da verificare", outdated: "Superato",
+  } as Record<string, string>,
+  confidenceHelp: {
+    confirmed: "Confermato esplicitamente da te.",
+    extracted: "Estratto da un documento o da una conversazione.",
+    inferred: "Interpretazione generata da un'AI: non è un fatto confermato.",
+    unverified: "Ipotesi o informazione provvisoria: va confermata.",
+    outdated: "Era vero in passato, non è più attuale. Conservato per lo storico.",
+  } as Record<string, string>,
+  aspect: {
+    who_i_am: "Chi sono", background: "Background", education: "Formazione",
+    professional_experience: "Esperienza professionale", interests: "Interessi", personality: "Personalità",
+    values: "Valori", ambitions: "Ambizioni", strengths: "Punti di forza", weaknesses: "Punti deboli",
+    learning_preferences: "Come imparo", aesthetic_preferences: "Preferenze estetiche",
+    thinking_style: "Stile di pensiero", philosophy: "Filosofia personale",
+  } as Record<string, string>,
+  rel: { related: "correlato", mentions: "menziona" } as Record<string, string>,
+  common: {
+    search: "Cerca", searchPlaceholder: "Cerca in tutta la conoscenza…", new: "Nuovo", save: "Salva",
+    cancel: "Annulla", edit: "Modifica", delete: "Sposta nel cestino", empty: "Niente da mostrare.",
+    loading: "Caricamento…", missing: "Informazione mancante", create: "Crea", open: "Apri",
+    capturePlaceholder: "Cattura un pensiero, un'idea, un appunto… (Invio per salvare nell'Inbox)",
+    captured: "Salvato nell'Inbox", phase3: "Fase 3",
+  },
+};
+
+export type Dict = typeof it;
+const dictionaries: Record<string, Dict> = { it };
+let current: Dict = it;
+
+export function setLanguage(lang: string) {
+  current = dictionaries[lang] ?? it;
+}
+
+export const t = () => current;
+
+export const label = {
+  type: (v?: string | null) => (v ? current.type[v] ?? v : "—"),
+  status: (v?: string | null) => (v ? current.status[v] ?? v : "—"),
+  confidence: (v?: string | null) => (v ? current.confidence[v] ?? v : "—"),
+  aspect: (v?: string | null) => (v ? current.aspect[v] ?? v : "—"),
+};
