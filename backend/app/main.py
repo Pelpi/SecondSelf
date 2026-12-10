@@ -27,6 +27,15 @@ from .schema import (CAPTURE_KINDS, GENERIC_STATUSES, IDENTITY_ASPECTS, INBOX_ST
                      DocumentIn, DocumentUpdate, ImportItem, KType, PatchIn, RelationIn, TaskToggleIn)
 from .storage import StorageError, Vault
 from .vault_init import init_vault, onboarding_candidates, onboarding_document
+from .ai.api import build_router as build_ai_router
+from .ai.bridge import ContextBridge
+from .ai.conv_import import ConversationImporter
+from .ai.maintenance import Maintenance
+from .ai.memory import MemoryEngine
+from .ai.operations import Operations
+from .ai.rag import Librarian
+from .ai.relations import Relations
+from .ai.service import AI
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -41,6 +50,15 @@ class Runtime:
         self.index = Index(settings.index_db, self.vault)
         self.knowledge = Knowledge(self.vault, self.index, settings.device_name)
         self.importer = Importer(self.knowledge, settings.state_dir / "import_staging")
+        # Intelligence layer (Phase 3): derived, per-device, rebuildable.
+        self.ai = AI(settings.state_dir, self.index, self.knowledge, self.vault)
+        self.librarian = Librarian(self.ai)
+        self.memory = MemoryEngine(self.ai)
+        self.relations = Relations(self.ai)
+        self.ops = Operations(self.ai)
+        self.bridge = ContextBridge(self.ai)
+        self.maintenance = Maintenance(self.ai, self.memory, self.relations)
+        self.conversations = ConversationImporter(self.knowledge, self.index, settings.state_dir / "conv_staging")
         self.started_at = time.time()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -55,6 +73,7 @@ class Runtime:
             while not self._stop.wait(self.settings.scan_interval):
                 try:
                     self.index.scan()
+                    self.ai.sync()  # chunks follow the index; only local embedders run automatically
                 except Exception as e:  # keep the watcher alive, surface the error
                     self.index.status["state"] = "error"
                     self.index.status["errors"] = [{"path": "", "error": f"Scansione fallita: {e}"}]
@@ -80,6 +99,10 @@ async def lifespan(app: FastAPI):
     global rt
     rt = Runtime(load_settings())
     rt.index.scan()
+    try:
+        rt.ai.sync()
+    except Exception:
+        pass
     rt.start_watcher()
     yield
     rt.stop()
@@ -420,6 +443,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                 r.index.index_path(rel)
             created.append(key)
         return {"created": created}
+
+    # -- intelligence layer (Phase 3) ---------------------------------------------
+    app.include_router(build_ai_router(get_rt))
 
     # -- frontend ----------------------------------------------------------------
     if FRONTEND_DIST.exists():
