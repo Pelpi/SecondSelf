@@ -3,9 +3,9 @@
 
 const it = {
   nav: {
-    dashboard: "Ingresso", identity: "La mia identità", library: "Libreria", projects: "Progetti",
-    timeline: "Cronologia", graph: "Grafo", favorites: "Preferiti", inbox: "Inbox",
-    import: "Importa", onboarding: "Primi passi", assistant: "Assistente AI", settings: "Impostazioni",
+    dashboard: "Atrio", identity: "Il ritratto", library: "Il Grande Archivio", projects: "Il Laboratorio",
+    timeline: "Le Cronache", graph: "La mappa delle connessioni", favorites: "Preferiti", inbox: "Lo Scriptorium",
+    import: "Accettazione", onboarding: "Primi passi", assistant: "Lo Scrittoio del Bibliotecario", settings: "Amministrazione",
   },
   type: {
     fact: "Fatto", opinion: "Opinione", belief: "Convinzione", preference: "Preferenza", goal: "Obiettivo",

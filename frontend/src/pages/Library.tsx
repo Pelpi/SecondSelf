@@ -149,7 +149,7 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
     return [...by.entries()];
   }, [items, sort]);
 
-  const title = fixedView === "favorites" ? "I preferiti" : room ? room.name : "L'Archivio";
+  const title = fixedView === "favorites" ? "I preferiti" : room ? room.name : "Il Grande Archivio";
   const subtitle = fixedView === "favorites" ? "I volumi che tieni a portata di mano."
     : room ? room.holds : "L'intera collezione: ogni documento della vault, in un solo posto.";
 

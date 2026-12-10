@@ -26,7 +26,7 @@ export function SettingsPage({ theme, toggleTheme }: { theme: string; toggleThem
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-8 py-8">
-      <PageHeader kicker="Impostazioni" title="La sala macchine" subtitle="Archiviazione, indicizzazione, sincronizzazione e privacy." />
+      <PageHeader kicker="Impostazioni" title="Amministrazione" subtitle="Archiviazione, indicizzazione, sincronizzazione e privacy." />
 
       <Card title="Archiviazione">
         <Row k="Vault (sincronizzata)" v={s.vault_dir} mono />

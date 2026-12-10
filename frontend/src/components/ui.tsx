@@ -151,13 +151,16 @@ export function ErrorBox({ message }: { message: string }) {
  */
 export function PageHeader({ title, subtitle, actions, kicker, hue }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; kicker?: ReactNode; hue?: string }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <div className="min-w-0">
-        {kicker && <div className="mb-2 flex items-center gap-2 text-[12px] text-subtle">{hue && <span className="h-3 w-[3px] rounded-full" style={{ background: hue }} />}{kicker}</div>}
-        <h1 className="font-display text-[40px] leading-[1.02] md:text-[46px]">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-muted">{subtitle}</p>}
+    <div className="mb-8">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          {kicker && <div className="mb-2 flex items-center gap-2 text-[12px] text-subtle">{hue && <span className="h-3 w-[3px] rounded-full" style={{ background: hue }} />}{kicker}</div>}
+          <h1 className="font-display text-[44px] leading-[1] md:text-[52px]">{title}</h1>
+          {subtitle && <p className="mt-2.5 max-w-2xl text-[13.5px] leading-relaxed text-muted">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      <div className="cornice mt-6" aria-hidden />
     </div>
   );
 }

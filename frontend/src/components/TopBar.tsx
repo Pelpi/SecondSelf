@@ -8,12 +8,12 @@ import { Kbd } from "./ui";
 const BASE: Record<string, string> = {
   "/inbox": t().nav.inbox, "/library": t().nav.library, "/favorites": t().nav.favorites, "/projects": t().nav.projects,
   "/graph": t().nav.graph, "/timeline": t().nav.timeline, "/identity": t().nav.identity, "/import": t().nav.import,
-  "/onboarding": t().nav.onboarding, "/assistant": t().nav.assistant, "/settings": t().nav.settings, "/search": "Ricerca",
+  "/onboarding": t().nav.onboarding, "/assistant": t().nav.assistant, "/settings": t().nav.settings, "/search": "Il Catalogo",
 };
 
 function routeCrumbs(path: string, search: string): Crumb[] {
   const room = roomByKey(new URLSearchParams(search).get("room"));
-  if (path === "/library" && room) return [{ label: t().nav.library, to: "/library" }, { label: room.plain }];
+  if (path === "/library" && room) return [{ label: t().nav.library, to: "/library" }, { label: room.name }];
   const name = BASE[path];
   return name ? [{ label: name }] : [];
 }

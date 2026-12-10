@@ -166,7 +166,7 @@ function CameraGlide({ target, reduce }: { target: Vec | null; reduce: boolean }
 
 export default function Graph3D({ nodes, edges, degree, selected, neighbours, match, onSelect, onOpen }: Graph3DProps) {
   const [ref, active] = useActive<HTMLDivElement>();
-  // Labels go into an empty React-owned layer, not into the canvas wrapper (see KnowledgeCore).
+  // Labels go into an empty React-owned layer, not into the canvas wrapper (see GreatHall).
   const labels = useRef<HTMLDivElement>(null!);
   const themeV = useThemeVersion();
   const [dprMax, setDprMax] = useState(1.75);

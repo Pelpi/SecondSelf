@@ -130,7 +130,7 @@ export function Inbox() {
 
   return (
     <div className="mx-auto max-w-[1300px] px-8 py-8">
-      <PageHeader kicker="Inbox" title="Il banco dei nuovi arrivi" subtitle="Cattura subito, organizza dopo. Ogni elemento resta qui finché non lo converti, lo scarti o lo archivi: nulla viene eliminato in silenzio." />
+      <PageHeader kicker="Inbox" title="Lo Scriptorium" subtitle="Cattura subito, organizza dopo. Ogni elemento resta qui finché non lo converti, lo scarti o lo archivi: nulla viene eliminato in silenzio." />
       <div className="mb-8 max-w-3xl"><QuickCapture autoFocus={params.get("capture") === "1"} /></div>
       <div className="mb-4 flex flex-wrap gap-1 border-b border-line">
         {TABS.map((s) => (

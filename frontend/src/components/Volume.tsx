@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { Archive, CalendarClock, Star } from "lucide-react";
 import { docUrl, type DocSummary } from "../lib/api";
 import { label } from "../lib/i18n";
-import { roomOf } from "../lib/rooms";
+import { roomOf, shelfMark } from "../lib/rooms";
 import { markOpening } from "../lib/transition";
 import { TypeIcon } from "../lib/types";
 import { cn, daysUntil, formatDate } from "../lib/utils";
@@ -21,14 +21,18 @@ function Shell({ doc, children, className, footer = true }: { doc: DocSummary; c
   return (
     <Link to={docUrl(doc.id)} state={{ peek: doc }} viewTransition onClick={markOpening}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-[4px] border border-line bg-surface pl-5 pr-4 py-4",
-        "transition-[transform,box-shadow,border-color] duration-300 ease-[var(--ease-library)]",
+        "group relative flex flex-col overflow-hidden rounded-[3px] border border-line bg-parchment pl-5 pr-4 pb-4 pt-3",
+        "transition-[transform,box-shadow,border-color] duration-500 ease-[var(--ease-library)]",
         "hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_22px_40px_-26px_rgb(var(--shadow)/0.75)]",
         !!doc.archived && "opacity-70", className)}>
-      {/* the spine */}
-      <span className="absolute inset-y-0 left-0 w-[5px] transition-[width] duration-300 group-hover:w-[7px]" style={{ background: room.hue }} />
-      {/* lamp light that warms the sheet on hover */}
-      <span className="lamp pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+      {/* the binding, in the pigment of its collection */}
+      <span className="absolute inset-y-0 left-0 w-[4px] transition-[width] duration-500 group-hover:w-[6px]" style={{ background: room.hue }} />
+      <span className="lamp pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-700 group-hover:opacity-100" />
+      {/* archival label: collection, type and year, read from the document itself */}
+      <div className="relative mb-2.5 flex items-center gap-2 border-b border-dashed border-line pb-2 font-mono text-[9.5px] text-subtle" title={`${room.name}: collocazione ${shelfMark(doc)}`}>
+        <span style={{ color: room.hue }}>{shelfMark(doc)}</span>
+        <span className="truncate font-sans text-[10.5px]">{room.name}</span>
+      </div>
       <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
       {footer && (
         <div className="relative mt-3 flex items-center gap-1.5 overflow-hidden text-[11px] text-subtle">
@@ -70,7 +74,7 @@ function Cover({ doc }: { doc: DocSummary }) {
         <div className="flex flex-wrap items-center gap-1.5"><StatusBadge value={doc.status} /><PriorityBadge value={doc.priority} /></div>
         <Flags doc={doc} />
       </div>
-      <h3 data-vt-title className="font-display mt-5 text-[27px] leading-[1.05]">{doc.title}</h3>
+      <h3 data-vt-title className="font-display mt-4 text-[30px] leading-[1.02]">{doc.title}</h3>
       <p className="font-read mt-2 line-clamp-3 flex-1 text-[14px] leading-relaxed text-muted">{lead(doc.excerpt) || <span className="italic text-subtle">Ancora nessuna descrizione.</span>}</p>
       <div className="mt-4 space-y-1.5">
         <div className="flex items-center justify-between text-[11px] text-subtle">
@@ -86,7 +90,7 @@ function Cover({ doc }: { doc: DocSummary }) {
 /** Ideas, hypotheses, opinions: a compact note in the owner's hand. */
 function Note({ doc }: { doc: DocSummary }) {
   return (
-    <Shell doc={doc} className="bg-[color-mix(in_srgb,var(--surface)_88%,var(--room-ideas))]">
+    <Shell doc={doc} className="bg-[color-mix(in_srgb,var(--parchment)_90%,var(--room-ideas))]">
       <div className="flex items-start">
         <h3 data-vt-title className="text-[13.5px] font-medium leading-snug">{doc.title}</h3>
         <Flags doc={doc} />
@@ -170,7 +174,7 @@ function Personal({ doc }: { doc: DocSummary }) {
         {doc.identity_aspect ? <span className="text-[11px] text-subtle">{label.aspect(doc.identity_aspect)}</span> : <span />}
         <Flags doc={doc} />
       </div>
-      <h3 data-vt-title className="font-display mt-1 text-[23px] leading-[1.1]">{doc.title}</h3>
+      <h3 data-vt-title className="font-display mt-1 text-[26px] leading-[1.08]">{doc.title}</h3>
       {doc.excerpt && <p className="font-read mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{doc.excerpt}</p>}
     </Shell>
   );
@@ -216,11 +220,11 @@ export function Spine({ doc }: { doc: DocSummary }) {
   return (
     <Link to={docUrl(doc.id)} state={{ peek: doc }} viewTransition onClick={markOpening}
       aria-label={`${doc.title}, ${label.type(doc.type)}`} title={doc.excerpt ? `${doc.title}\n\n${doc.excerpt}` : doc.title}
-      className="group relative flex shrink-0 flex-col items-center overflow-hidden rounded-t-[3px] border border-b-0 border-line bg-surface pb-2 pt-0 transition-transform duration-300 ease-[var(--ease-library)] hover:-translate-y-3 focus-visible:-translate-y-3"
+      className="group relative flex shrink-0 flex-col items-center overflow-hidden rounded-t-[3px] border border-b-0 border-line bg-parchment pb-2 pt-0 transition-transform duration-300 ease-[var(--ease-library)] hover:-translate-y-3 focus-visible:-translate-y-3"
       style={{ height: h, width: w }}>
-      <span className="h-6 w-full shrink-0" style={{ background: room.hue }} />
+      <span className="flex h-6 w-full shrink-0 items-center justify-center font-display text-[12px] text-[var(--parchment)]" style={{ background: room.hue }}>{room.numeral}</span>
       <span className="mt-1 h-px w-3/5 shrink-0 bg-line-strong" />
-      <span data-vt-title className="font-display mt-2 min-h-0 flex-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[16px] leading-none [writing-mode:vertical-rl] rotate-180">{doc.title}</span>
+      <span data-vt-title className="font-display mt-2 min-h-0 flex-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[18px] leading-none [writing-mode:vertical-rl] rotate-180">{doc.title}</span>
       {!!doc.favorite && <Star className="mt-1 size-3 shrink-0 fill-accent text-accent" />}
       <span className="lamp pointer-events-none absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100" />
     </Link>

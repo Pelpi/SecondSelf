@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNo
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { BookOpen, Feather, FileUp, History, Plus, Search, Sparkles, Star } from "lucide-react";
-import { api, docUrl, type DocSummary, type GraphData } from "../lib/api";
+import { api, docUrl, type DocSummary } from "../lib/api";
 import { label } from "../lib/i18n";
 import { useShell } from "../lib/shell";
 import { ROOMS, roomCounts, roomOf, type RoomKey } from "../lib/rooms";
@@ -12,17 +12,18 @@ import { useApi, useDataChanged } from "../lib/useApi";
 import { hasWebGL } from "../lib/webgl";
 import { relativeTime, stampAgo } from "../lib/utils";
 import { QuickCapture } from "../components/QuickCapture";
-import { RotundaFallback } from "../components/RotundaFallback";
+import { HallFallback } from "../components/HallFallback";
+import { Portico } from "../components/Sidebar";
 import { AnimatedNumber, Button, DocRow, Empty, Kbd, Loading, PriorityBadge, ProgressBar, Segmented, StatusBadge } from "../components/ui";
-import type { CoreData } from "../three/KnowledgeCore";
+import type { HallData } from "../three/GreatHall";
 
-const KnowledgeCore = lazy(() => import("../three/KnowledgeCore"));
+const GreatHall = lazy(() => import("../three/GreatHall"));
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3 border-b border-line pb-2">
-      <h2 className="font-display text-[25px] leading-none">{children}</h2>
+      <h2 className="font-display text-[28px] leading-none">{children}</h2>
       {action}
     </div>
   );
@@ -31,27 +32,11 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
 const MoreLink = ({ to, children }: { to: string; children: ReactNode }) =>
   <Link to={to} className="text-[12px] text-subtle transition-colors hover:text-accent">{children}</Link>;
 
-const inline = "text-fg underline decoration-line-strong decoration-1 underline-offset-4 transition-colors hover:decoration-accent";
-
-/** Cross-room links from the real graph, for the arcs of the rotunda. */
-function roomArcs(graph: GraphData | null): CoreData["arcs"] {
-  if (!graph) return [];
-  const typeOf = new Map(graph.nodes.map((n) => [n.id, n.type]));
-  const m = new Map<string, number>();
-  for (const e of graph.edges) {
-    const a = roomOf(typeOf.get(e.source)).key, b = roomOf(typeOf.get(e.target)).key;
-    if (a === b || a === "archive" || b === "archive") continue;
-    const k = [a, b].sort().join("|");
-    m.set(k, (m.get(k) ?? 0) + 1);
-  }
-  return [...m.entries()].map(([k, n]) => { const [a, b] = k.split("|") as [RoomKey, RoomKey]; return { a, b, n }; });
-}
 
 export function Dashboard() {
   const { openNew, openSearch, openCapture } = useShell();
   const nav = useNavigate();
   const { data, reload } = useApi(api.dashboard);
-  const { data: graph, reload: reloadGraph } = useApi(() => api.graph(false));
   const [shelves, setShelves] = useState<Record<string, DocSummary[]>>({});
   const loadShelves = useCallback(async () => {
     const rooms = ROOMS.filter((r) => r.types.length);
@@ -59,15 +44,15 @@ export function Dashboard() {
     setShelves(Object.fromEntries(rooms.map((r, i) => [r.key, res[i]?.items ?? []])));
   }, []);
   useEffect(() => { loadShelves(); }, [loadShelves]);
-  useDataChanged(useCallback(() => { reload(); reloadGraph(); loadShelves(); }, [reload, reloadGraph, loadShelves]));
+  useDataChanged(useCallback(() => { reload(); loadShelves(); }, [reload, loadShelves]));
   const [recentTab, setRecentTab] = useState<"modified" | "created">("modified");
   const webgl = useMemo(() => hasWebGL(), []);
 
   const counts = useMemo(() => roomCounts(data?.by_type ?? []), [data]);
-  const core: CoreData = useMemo(() => ({
+  const hall: HallData = useMemo(() => ({
     rooms: ROOMS.filter((r) => r.key !== "archive").map((r) => ({ key: r.key, name: r.name, plain: r.plain, hue: r.hue, count: counts[r.key] })),
-    arcs: roomArcs(graph), links: data?.metrics.links ?? 0,
-  }), [counts, graph, data]);
+    archive: counts.archive,
+  }), [counts]);
 
   if (!data) return <Loading label="Sto accendendo le luci…" />;
   const m = data.metrics;
@@ -77,36 +62,53 @@ export function Dashboard() {
   const totalTyped = data.by_type.reduce((a, b) => a + b.n, 0) || 1;
   const openRoom = (k: RoomKey) => nav(ROOMS.find((r) => r.key === k)!.to);
   const recent = recentTab === "modified" ? data.recent_modified : data.recent_created;
+  // "added this week", from the newest-created list (8 items): "8+" when the list is entirely this week
+  const weekAgo = Date.now() - 7 * 86400e3;
+  const newThisWeek = data.recent_created.filter((d) => d.created && Date.parse(d.created) >= weekAgo).length;
+  const newLabel = `${newThisWeek}${newThisWeek && newThisWeek === data.recent_created.length && newThisWeek >= 8 ? "+" : ""}`;
 
   return (
     <div className="pb-20">
-      {/* ---------- The entrance hall ---------- */}
-      <section className="lamp relative overflow-hidden border-b border-line">
-        <div className="mx-auto grid max-w-[1440px] items-center gap-4 px-6 md:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="relative z-10 pt-12 pb-4 lg:py-16">
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }} className="text-[13px] text-subtle first-letter:uppercase">
-              {new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-            </motion.p>
-            <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease }}
-              className="font-display mt-3 text-[64px] leading-[0.95] md:text-[86px]">
+      {/* ---------- The Atrio: the entrance hall ---------- */}
+      <section className="relative overflow-hidden border-b border-line">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.6, ease }}
+          className="absolute inset-0 h-full lg:left-[18%]">
+          {webgl ? (
+            <Suspense fallback={<div className="absolute inset-0 lg:left-[22%]"><HallFallback data={hall} onOpen={openRoom} /></div>}>
+              <GreatHall data={hall} onOpen={openRoom} />
+            </Suspense>
+          ) : <div className="absolute inset-0 px-6 pt-8 lg:left-[22%]"><HallFallback data={hall} onOpen={openRoom} /></div>}
+        </motion.div>
+        {/* light from the left keeps the text legible over the hall */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-transparent lg:via-35% lg:to-62%" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-bg to-transparent" />
+
+        <div className="pointer-events-none relative mx-auto flex min-h-[620px] max-w-[1440px] flex-col justify-center px-6 py-14 md:px-10 lg:min-h-[680px]">
+          <div className="pointer-events-auto max-w-[36rem]">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }} className="flex items-center gap-3 text-subtle">
+              <Portico className="size-5 text-accent" />
+              <span className="font-display-italic text-[17px]">Bibliotheca</span>
+              <span className="h-px w-8 bg-line-strong" />
+              <span className="text-[12.5px] first-letter:uppercase">{new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+            </motion.div>
+            <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.0, ease }}
+              className="font-display mt-4 text-[64px] leading-[0.95] md:text-[82px]">
               {greeting}.
             </motion.h1>
-            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.12, ease }}
-              className="font-read mt-6 max-w-[34rem] text-[19px] leading-[1.6] text-muted">
+            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.0, delay: 0.15, ease }}
+              className="font-read mt-5 text-[20px] leading-[1.55] text-muted">
               {data.is_empty ? (
-                <>La tua biblioteca è pronta, e ancora vuota. Nulla viene inventato: ogni volume lo aggiungi tu, scrivendo, importando o partendo da bozze guidate.</>
+                <>La tua biblioteca è costruita, e gli scaffali sono vuoti. Nulla viene inventato: ogni manoscritto lo aggiungi tu, scrivendo, importando o partendo da bozze guidate.</>
               ) : (
                 <>
-                  La biblioteca custodisce <Link to="/library" className={inline}><AnimatedNumber value={m.documents} /> {m.documents === 1 ? "documento" : "documenti"}</Link>.{" "}
-                  {m.active_projects > 0 && <><Link to="/projects" className={inline}><AnimatedNumber value={m.active_projects} /> {m.active_projects === 1 ? "progetto è aperto" : "progetti sono aperti"}</Link>{m.inbox > 0 ? " e " : ". "}</>}
-                  {m.inbox > 0
-                    ? <><Link to="/inbox" className={inline}><AnimatedNumber value={m.inbox} /> {m.inbox === 1 ? "annotazione aspetta" : "annotazioni aspettano"}</Link> nell'Inbox di essere riordinate. </>
-                    : <>L'Inbox è in ordine. </>}
-                  {last && <>L'ultimo volume aperto è <Link to={docUrl(last.id)} state={{ peek: last }} className="italic text-fg transition-colors hover:text-accent">{last.title}</Link>, {relativeTime(last.opened_at)}.</>}
+                  Questa è la tua biblioteca.{" "}
+                  {last ? <>Sul leggio è rimasto <Link to={docUrl(last.id)} state={{ peek: last }} className="italic text-fg transition-colors hover:text-accent">{last.title}</Link>, aperto {relativeTime(last.opened_at)}.</>
+                    : m.inbox > 0 ? <>Nello Scriptorium ci sono scritti in attesa di essere catalogati.</>
+                    : <>Ogni collezione è in ordine.</>}
                 </>
               )}
             </motion.p>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} className="mt-8 flex flex-wrap gap-2">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} className="mt-7 flex flex-wrap gap-2">
               {data.is_empty ? (
                 <>
                   <Button variant="primary" onClick={() => nav("/onboarding")}><Sparkles className="size-3.5" /> Primi passi guidati</Button>
@@ -122,29 +124,26 @@ export function Dashboard() {
                 </>
               )}
             </motion.div>
-            {!data.is_empty && (
-              <motion.dl initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.45 }}
-                className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[12px] text-subtle">
-                {([["Collegamenti", m.links, "/graph"], ["Preferiti", m.favorites, "/favorites"],
-                  ["Da verificare", m.unverified, "/library?confidence=unverified,inferred"], ["Parole scritte", m.words, null]] as const).map(([l, v, to]) => {
-                  const inner = <><dt>{l}</dt><dd className="font-display text-[28px] leading-tight text-fg transition-colors group-hover:text-accent"><AnimatedNumber value={v} /></dd></>;
-                  return to ? <Link key={l} to={to} className="group">{inner}</Link> : <div key={l}>{inner}</div>;
-                })}
-              </motion.dl>
-            )}
           </div>
 
-          <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.2, delay: 0.1, ease }}
-            className="relative h-[360px] md:h-[460px] lg:h-[560px]">
-            {webgl ? (
-              <Suspense fallback={<RotundaFallback rooms={core.rooms} onOpen={openRoom} />}>
-                <KnowledgeCore data={core} onOpen={openRoom} />
-              </Suspense>
-            ) : <RotundaFallback rooms={core.rooms} onOpen={openRoom} />}
-            <p className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-[11.5px] text-subtle">
-              Ogni lastra è un documento, ogni arco un collegamento tra sale. Clicca una pila per entrare.
-            </p>
-          </motion.div>
+          {!data.is_empty && (
+            <motion.dl initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}
+              className="pointer-events-auto mt-12 grid max-w-[40rem] grid-cols-3 gap-px overflow-hidden rounded-[3px] border border-line bg-line sm:grid-cols-5">
+              {([["Volumi custoditi", String(m.documents), "/library"], ["Opere in corso", String(m.active_projects), "/projects"],
+                ["Aggiunti in 7 giorni", newLabel, "/library?view=created"], ["Da catalogare", String(m.inbox), "/inbox"],
+                ["Collegamenti", String(m.links), "/graph"]] as const).map(([l, v, to]) => (
+                <Link key={l} to={to} className="group bg-bg/80 px-3.5 py-3 backdrop-blur-[2px] transition-colors hover:bg-surface">
+                  <dd className="font-display text-[34px] leading-none text-fg tnum transition-colors group-hover:text-accent">
+                    {/^\d+$/.test(v) ? <AnimatedNumber value={Number(v)} /> : v}
+                  </dd>
+                  <dt className="mt-1.5 text-[11.5px] leading-tight text-subtle">{l}</dt>
+                </Link>
+              ))}
+            </motion.dl>
+          )}
+          <p className="pointer-events-none absolute bottom-5 right-6 hidden max-w-[22rem] text-right text-[11.5px] text-subtle md:block md:right-10">
+            Ogni rotolo negli armadi è un documento della sua collezione. Clicca un armadio per entrare.
+          </p>
         </div>
       </section>
 
@@ -152,8 +151,8 @@ export function Dashboard() {
         {/* ---------- The rooms ---------- */}
         <section className="pt-14" aria-labelledby="rooms-title">
           <div className="mb-6 flex items-end justify-between gap-4">
-            <h2 id="rooms-title" className="font-display text-[36px] leading-none">Le sale della biblioteca</h2>
-            <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Raggruppano i tipi di documento. Tipi, cartelle e file restano quelli di sempre.</p>
+            <h2 id="rooms-title" className="font-display text-[40px] leading-none">Le collezioni</h2>
+            <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Ogni collezione raccoglie alcuni tipi di documento. Tipi, cartelle e file restano quelli di sempre.</p>
           </div>
           <div className="grid gap-px overflow-hidden rounded-[6px] border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
             {ROOMS.map((r, i) => {
@@ -210,7 +209,7 @@ export function Dashboard() {
             </section>
 
             <section>
-              <SectionTitle action={<MoreLink to="/projects">Tutti i progetti</MoreLink>}>Il banco di lavoro</SectionTitle>
+              <SectionTitle action={<MoreLink to="/projects">Tutti i progetti</MoreLink>}>Opere in corso</SectionTitle>
               {data.active_projects.length ? (
                 <div className="divide-y divide-line">
                   {data.active_projects.map((p) => (
@@ -233,7 +232,7 @@ export function Dashboard() {
             </section>
 
             <section>
-              <SectionTitle action={<Segmented value={recentTab} onChange={setRecentTab} options={[{ value: "modified", label: "Modificati" }, { value: "created", label: "Creati" }]} />}>Nuovi arrivi</SectionTitle>
+              <SectionTitle action={<Segmented value={recentTab} onChange={setRecentTab} options={[{ value: "modified", label: "Modificati" }, { value: "created", label: "Creati" }]} />}>Manoscritti recenti</SectionTitle>
               {recent.length
                 ? <div className="-mx-4">{recent.map((d) => <DocRow key={d.path} doc={d} dateField={recentTab === "created" ? "created" : "updated"} />)}</div>
                 : <Empty>Nessun documento ancora.</Empty>}
@@ -242,7 +241,7 @@ export function Dashboard() {
 
           <aside className="min-w-0 space-y-14">
             <section>
-              <SectionTitle action={<MoreLink to="/inbox">Apri l'Inbox</MoreLink>}>Annota</SectionTitle>
+              <SectionTitle action={<MoreLink to="/inbox">Apri l'Inbox</MoreLink>}>Lo Scriptorium</SectionTitle>
               <QuickCapture />
               {data.inbox.length > 0 && (
                 <ul className="mt-4 divide-y divide-line">
@@ -292,7 +291,7 @@ export function Dashboard() {
             )}
 
             <section>
-              <SectionTitle>La cronaca</SectionTitle>
+              <SectionTitle>Registro delle attività</SectionTitle>
               {data.activity.length ? (
                 <ol className="relative ml-1 border-l border-line">
                   {data.activity.map((a) => (

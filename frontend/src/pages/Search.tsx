@@ -54,7 +54,7 @@ export function SearchPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-8 py-8">
-      <PageHeader kicker="Ricerca" title="Il catalogo" subtitle="Titoli, contenuto, tag, categorie, tipi, metadati e documenti collegati. Accenti e maiuscole sono ignorati; le parole parziali trovano le parole intere." />
+      <PageHeader kicker="Ricerca" title="Il Catalogo" subtitle="Titoli, contenuto, tag, categorie, tipi, metadati e documenti collegati. Accenti e maiuscole sono ignorati; le parole parziali trovano le parole intere." />
       <div className="relative mb-5">
         <SearchIcon className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-subtle" />
         <Input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="Una parola, un titolo, un tag" className="font-read h-14 pl-12 text-[20px]" aria-label="Cerca" />

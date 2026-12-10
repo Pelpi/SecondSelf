@@ -75,6 +75,19 @@ sync-safe behaviour (conflict detection, stale-edit protection) · one-command s
 - [ ] Phone layouts (< 640 px) work but were not polished screen by screen
 - [ ] No automated visual-regression tests (checks were manual screenshots)
 
+## Visual redesign — The Great Library ✅
+
+- Palette in pietra, pergamena, noce, bronzo e blu mediterraneo; tema chiaro "luce del giorno", scuro "lampade a olio".
+- Tipografia: Cormorant Garamond (titoli), EB Garamond (lettura), Geist e Geist Mono.
+- Navigazione per dipartimenti (Il Grande Archivio, Lo Scriptorium, Le Sale di Lettura, Il Laboratorio, La Camera delle Idee, L'Archivio Personale, Le Cronache, Il Catalogo, Lo Scrittoio del Bibliotecario), ognuno con una descrizione semplice.
+- Atrio con colonnato 3D (R3F): ogni rotolo negli armadi è un documento reale; fallback SVG senza WebGL, rendering solo quando visibile, niente movimento con reduced motion.
+- Documenti come manoscritti catalogati: segnatura (sala · tipo · anno) ricavata dai metadati reali; sala di lettura su pergamena.
+
+### Not done in the redesign (honest list)
+- Le transizioni 3D tra le sale e l'esplorazione 3D delle singole collezioni non sono implementate: solo l'atrio usa la scena 3D.
+- Il grafo 3D usa ancora la scena precedente, ricolorata dalla nuova palette.
+- "Aggiunti in 7 giorni" si basa sugli ultimi 8 documenti restituiti dal backend: mostra "8+" quando sono tutti recenti.
+
 ## Phase 3 — Advanced
 - [ ] Graph: create links by dragging, filter by relation type, saved layouts
 - [ ] AI adapters: Anthropic, OpenAI, Gemini, OpenAI-compatible, Ollama — keys in the state folder only

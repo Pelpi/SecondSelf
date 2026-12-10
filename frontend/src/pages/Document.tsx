@@ -9,7 +9,7 @@ import { api, ApiError, docUrl, type Doc, type DocSummary } from "../lib/api";
 import { label, t } from "../lib/i18n";
 import { useMeta } from "../lib/meta";
 import { useCrumbs, useShell } from "../lib/shell";
-import { roomOf } from "../lib/rooms";
+import { roomOf, shelfMark } from "../lib/rooms";
 import { useToast } from "../lib/toast";
 import { VT_TITLE } from "../lib/transition";
 import { TypeIcon } from "../lib/types";
@@ -366,6 +366,7 @@ export function DocumentPage() {
 
   const header = (
     <header className="mb-10">
+      <p className="mb-4 border-b border-dashed border-line pb-2 font-mono text-[11px] text-subtle"><span style={{ color: `var(--room-${roomOf(doc.type).key})` }}>{shelfMark(doc)}</span><span className="ml-3">{roomOf(doc.type).name}</span></p>
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-subtle">
         <span className="inline-flex items-center gap-2"><TypeIcon type={doc.type} size="sm" />{label.type(doc.type)}</span>
         {doc.category && <span>{doc.category}</span>}
@@ -622,7 +623,7 @@ export function DocumentPage() {
           <motion.div key="read" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn("mt-8 grid gap-14", sidePanel ? "lg:grid-cols-[minmax(0,1fr)_288px]" : "grid-cols-1")}>
             <div className={cn("min-w-0", !sidePanel && "relative")}>
-              <div className="mx-auto max-w-[42rem]">{article}</div>
+              <div className="parchment mx-auto max-w-[46rem] rounded-[4px] border border-line px-6 py-10 shadow-sm sm:px-12">{article}</div>
               {focus && showToc && (
                 <div className="fixed left-8 top-24 hidden w-52 2xl:block"><Contents items={toc} active={active} /></div>
               )}

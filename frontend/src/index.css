@@ -1,78 +1,85 @@
 @import "tailwindcss";
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource/cormorant-garamond/500.css";
+@import "@fontsource/cormorant-garamond/500-italic.css";
+@import "@fontsource/cormorant-garamond/600.css";
+@import "@fontsource-variable/eb-garamond/wght.css";
+@import "@fontsource-variable/eb-garamond/wght-italic.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
-@import "@fontsource-variable/newsreader/opsz.css";
-@import "@fontsource-variable/newsreader/opsz-italic.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * SECOND SELF — "the personal library".
- * Night: an obsidian reading room lit by bronze lamps. Day: archival paper in warm daylight.
- * Every colour in the UI comes from here so both themes keep the same quality.
- * Rooms of the library have their own hue (see lib/rooms.ts); document types inherit it.
+ * SECOND SELF — "the Great Library": a private Alexandria.
+ * Night: a stone library lit by oil lamps (travertine, walnut, patinated bronze).
+ * Day: a monumental reading room in Mediterranean daylight (pale stone, parchment).
+ * Every colour comes from here; each collection (lib/rooms.ts) has its own pigment.
  */
 :root {
-  --bg: #ebe5d8;
-  --bg-deep: #e2dbcb;
-  --surface: #f4f0e7;
-  --elevated: #e4ddcf;
-  --border: #d5cbb8;
-  --border-strong: #bfb39c;
-  --fg: #1e1c19;
-  --muted: #564f45;
-  --subtle: #786f61;
-  --accent: #82633a;
-  --accent-soft: rgba(130, 99, 58, 0.11);
-  --ok: #56664f;
+  --bg: #ece4d3;
+  --bg-deep: #e2d8c3;
+  --surface: #f5efe2;
+  --elevated: #e5dbc6;
+  --border: #d3c6ab;
+  --border-strong: #b9a98a;
+  --fg: #2a2119;
+  --muted: #574a3a;
+  --subtle: #7b6c58;
+  --accent: #7d5d34;
+  --accent-soft: rgba(125, 93, 52, 0.11);
+  --ok: #5c6143;
   --warn: #8d6119;
-  --danger: #7a3b43;
-  --info: #4c6074;
-  --mark: rgba(169, 139, 96, 0.32);
-  --lamp: rgba(255, 238, 205, 0.85);
-  --shadow: 40 30 14;
-  --grain-opacity: 0.05;
+  --danger: #8b4a3a;
+  --info: #34495b;
+  --mark: rgba(179, 154, 104, 0.34);
+  --lamp: rgba(255, 240, 205, 0.9);
+  --shadow: 56 41 31;
+  --grain-opacity: 0.06;
+  --parchment: #f7f1e3;
+  --walnut: #38291f;
+  --stone: #d8ceb9;
 
-  --room-archive: #7d7466;
-  --room-workshop: #8a6a3c;
-  --room-ideas: #93742a;
-  --room-reading: #5b6b58;
-  --room-personal: #7a4a50;
-  --room-chronicle: #4f6376;
+  --room-archive: #85796a;
+  --room-workshop: #8a6a3f;
+  --room-ideas: #94782f;
+  --room-reading: #66664a;
+  --room-personal: #8f5545;
+  --room-chronicle: #34495b;
 
-  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --font-read: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --font-read: "EB Garamond Variable", "Iowan Old Style", Georgia, serif;
   color-scheme: light;
 }
 .dark {
-  --bg: #101113;
-  --bg-deep: #0b0c0d;
-  --surface: #17181a;
-  --elevated: #1f2023;
-  --border: #29292b;
-  --border-strong: #3b3a37;
-  --fg: #e8e2d6;
-  --muted: #c9beaa;
-  --subtle: #8f887c;
-  --accent: #bb9a6c;
-  --accent-soft: rgba(187, 154, 108, 0.12);
-  --ok: #99a596;
-  --warn: #c9a462;
-  --danger: #b5868b;
-  --info: #93a5b6;
-  --mark: rgba(169, 139, 96, 0.34);
-  --lamp: rgba(187, 154, 108, 0.15);
+  --bg: #171613;
+  --bg-deep: #121110;
+  --surface: #222019;
+  --elevated: #2c2920;
+  --border: #36322a;
+  --border-strong: #4b4538;
+  --fg: #e8e0d0;
+  --muted: #cdc2ab;
+  --subtle: #978d7a;
+  --accent: #b39a68;
+  --accent-soft: rgba(179, 154, 104, 0.13);
+  --ok: #a3a383;
+  --warn: #c9a15c;
+  --danger: #c0806e;
+  --info: #8ea5b9;
+  --mark: rgba(179, 154, 104, 0.3);
+  --lamp: rgba(196, 150, 84, 0.14);
   --shadow: 0 0 0;
-  --grain-opacity: 0.045;
+  --grain-opacity: 0.05;
+  --parchment: #1f1d17;
+  --walnut: #38291f;
+  --stone: #d8ceb9;
 
-  --room-archive: #a39a8a;
-  --room-workshop: #a98b60;
-  --room-ideas: #c4a660;
-  --room-reading: #899487;
-  --room-personal: #a0747a;
-  --room-chronicle: #7f93a6;
+  --room-archive: #b9ae98;
+  --room-workshop: #a8835a;
+  --room-ideas: #c4ab75;
+  --room-reading: #9d9d7b;
+  --room-personal: #b37766;
+  --room-chronicle: #7f99b0;
   color-scheme: dark;
 }
 
@@ -80,6 +87,7 @@
   --color-bg: var(--bg);
   --color-deep: var(--bg-deep);
   --color-surface: var(--surface);
+  --color-parchment: var(--parchment);
   --color-elevated: var(--elevated);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
@@ -119,7 +127,15 @@ body::before {
 mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px; }
 
-.font-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; }
+.font-display { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.005em; }
+.font-display-italic { font-family: var(--font-display); font-weight: 500; font-style: italic; }
+
+/* The one ornament: a cornice — a hairline above a row of dentils, as under a classical entablature. */
+.cornice { height: 9px; background:
+  linear-gradient(var(--border-strong), var(--border-strong)) top / 100% 1px no-repeat,
+  repeating-linear-gradient(90deg, var(--border-strong) 0 7px, transparent 7px 14px) bottom / 100% 4px no-repeat; opacity: .8; }
+/* Paper of the reading desk. */
+.parchment { background-color: var(--parchment); background-image: radial-gradient(120% 60% at 50% -10%, var(--lamp), transparent 60%); }
 .font-read { font-family: var(--font-read); }
 .tnum { font-variant-numeric: tabular-nums; }
 
@@ -149,15 +165,15 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 /* ---------- Rendered Markdown: the reading room ---------- */
 .prose-doc {
   font-family: var(--font-read);
-  font-size: 1.125rem;
-  line-height: 1.72;
+  font-size: 1.2rem;
+  line-height: 1.7;
   color: var(--fg);
   max-width: 68ch;
   font-optical-sizing: auto;
 }
 .prose-doc > :first-child { margin-top: 0; }
-.prose-doc h1 { font-family: var(--font-display); font-weight: 400; font-size: 2.6rem; line-height: 1.08; letter-spacing: -0.015em; margin: 0 0 1.4rem; }
-.prose-doc h2 { font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.2; margin: 2.4rem 0 0.7rem; scroll-margin-top: 5rem; }
+.prose-doc h1 { font-family: var(--font-display); font-weight: 500; font-size: 2.8rem; line-height: 1.08; letter-spacing: -0.015em; margin: 0 0 1.4rem; }
+.prose-doc h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.95rem; line-height: 1.2; margin: 2.4rem 0 0.7rem; scroll-margin-top: 5rem; }
 .prose-doc h3 { font-weight: 600; font-size: 1.1rem; margin: 1.8rem 0 0.4rem; scroll-margin-top: 5rem; }
 .prose-doc h4 { font-weight: 600; font-style: italic; margin: 1.4rem 0 0.3rem; }
 .prose-doc p { margin: 0.8rem 0; }
@@ -178,7 +194,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .prose-doc td { border-bottom: 1px solid var(--border); padding: 0.4rem 0.8rem 0.4rem 0; vertical-align: top; }
 .prose-doc input[type="checkbox"] { margin-right: 0.5rem; accent-color: var(--accent); width: 0.95em; height: 0.95em; vertical-align: -0.08em; }
 .prose-doc hr { border: 0; text-align: center; margin: 2rem 0; }
-.prose-doc hr::after { content: "⁂"; color: var(--subtle); letter-spacing: 0.5em; }
+.prose-doc hr::after { content: "❦"; color: var(--subtle); letter-spacing: 0.5em; }
 .prose-doc li.task-list-item { list-style: none; margin-left: -1.4rem; }
 .prose-doc img { border-radius: 4px; }
 .prose-compact .prose-doc { font-size: 1rem; line-height: 1.65; }
