@@ -154,7 +154,7 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
         return {
             "version": __version__, "vault_dir": str(r.settings.vault_dir),
             "state_dir": str(r.settings.state_dir), "index_db": str(r.settings.index_db),
-            "device_name": r.settings.device_name, "ai_mode": "local",
+            "device_name": r.settings.device_name, "ai_mode": r.ai.mode,
             "documents": r.index.scalar("SELECT count(*) FROM documents"),
             "index": {k: s[k] for k in ("state", "last_scan_at", "last_scan_ms", "last_changes")},
             "conflicts": s["conflicts"], "errors": s["errors"], "duplicate_ids": s["duplicate_ids"],

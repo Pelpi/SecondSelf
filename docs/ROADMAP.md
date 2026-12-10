@@ -88,15 +88,43 @@ sync-safe behaviour (conflict detection, stale-edit protection) · one-command s
 - Il grafo 3D usa ancora la scena precedente, ricolorata dalla nuova palette.
 - "Aggiunti in 7 giorni" si basa sugli ultimi 8 documenti restituiti dal backend: mostra "8+" quando sono tutti recenti.
 
-## Phase 3 — Advanced
-- [ ] Graph: create links by dragging, filter by relation type, saved layouts
-- [ ] AI adapters: Anthropic, OpenAI, Gemini, OpenAI-compatible, Ollama — keys in the state folder only
-- [ ] Modes LOCAL / ASSISTED / CONNECTED, with a visible indicator of what is sent and where
-- [ ] RAG over FTS (+ optional local embeddings), answers citing document ids; "not in the knowledge base" when unsupported
-- [ ] AI-assisted import: classification and extraction proposals on top of the offline importer (HTML, AI conversation exports) → review → approve/edit/reject
-- [ ] AI-assisted profile proposals (never auto-applied); suggested links with explanations
-- [ ] Context export packages (universal, professional, creative, technical, per project, Claude/ChatGPT-ready, compact)
-- [ ] Historical comparison ("ambitions in 2025 vs today") from `_history`
+## Phase 3 — Intelligence layer ✅
+- [x] Provider adapters over official REST APIs: Anthropic, OpenAI, Gemini, OpenAI-compatible, Ollama —
+      chat, streaming, structured output, embeddings, model discovery, connection test
+- [x] Provider management in the interface (add, test, replace / remove key, remove), model per task
+      (conversation, fast, advanced, embedding, local); no automatic fallback, ever
+- [x] Keys in the OS keyring or a 0600 file in the state folder; never in the vault, logs, audit or API responses
+- [x] Privacy modes LOCAL / ASSISTED / CONNECTED with a preview of what leaves the computer, excluded
+      sections, `private: true`, a passage cap in connected mode; visible mode indicator
+- [x] RAG: heading-aware chunks, built-in local index, optional provider embeddings, hybrid search with
+      reasons, verified citations, explicit "not found"
+- [x] Lo Scrittoio del Bibliotecario: streaming, history, titles, edit and resend, regenerate, copy,
+      clickable citations tied to a source panel, follow-up questions, model override, scope filter
+- [x] Search modes: keywords / by meaning / ask the library
+- [x] Memory engine: candidates with evidence, review (accept, edit, reject, merge), change of mind vs
+      contradiction, historical memories with validity dates and history
+- [x] Link suggestions with evidence and approval; graph exploration (themes across areas, shared
+      topics across projects, ideas linked to projects)
+- [x] Knowledge operations from the document page: summary, project brief, memory proposals, link
+      search, cataloguing proposals — all proposals or reading aids
+- [x] AI conversation import (ChatGPT, Claude, Gemini Takeout, Markdown, JSON) with preview and duplicates
+- [x] Context Bridge: presets, formats, token budget, separate files (zip), editable before copy, save to the vault
+- [x] Maintenance page (local checks), audit log with clear
+- [x] Tests: 25 new backend tests (providers on recorded wire formats, privacy, RAG evaluation set with
+      recall@3 ≥ 0.85 and no answer for unrelated questions, memory, relations, import, bridge, audit); e2e flow re-run
+
+### Not done in Phase 3 (honest list)
+- [ ] Adapters are tested against recorded request/response formats, not against the live APIs:
+      a real key or a running Ollama is needed to confirm each provider end to end
+- [ ] The built-in index is lexical, not semantic (see ARCHITECTURE §7); semantic search needs an embedding model
+- [ ] Token counts are estimates (≈ 4 characters per token) except where a provider returns usage
+- [ ] Chats live in `state/ai.db` on each computer: they are not synchronized between devices
+- [ ] Gemini Takeout has no conversation ids: activity is grouped by day, and each group is one "conversation"
+- [ ] No scheduled or background AI processing (by design); every operation is started by the user
+- [ ] Graph: dragging to create links, filters by relation type and saved layouts are still missing
+- [ ] Historical comparison over time ("ambitions in 2025 vs today") is not implemented
+- [ ] AI-assisted classification inside the file importer (the cataloguing proposal works per document after import)
+- [ ] Phone layouts of the new pages were not polished screen by screen
 
 ## Phase 4 — Reliability
 - [ ] Automatic + manual backups (zip of the vault, in the state folder), backup history, restore

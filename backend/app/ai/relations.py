@@ -11,11 +11,12 @@ links) and real metadata: nothing is invented to make the graph look richer.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict, deque
 from typing import Optional
 
 from ..schema import RELATION_TYPES
-from .embeddings import cosine, from_blob
+from .embeddings import STOP, cosine, from_blob, normalize
 from .privacy import is_private
 from .service import AI
 
@@ -39,6 +40,18 @@ Rispondi "none" se la somiglianza è superficiale. Spiega in una o due frasi, ci
 Non inventare informazioni che non sono nei passaggi."""
 
 
+def _content_words(d: dict) -> dict[str, str]:
+    """Meaningful words of a document (title and body, not its section headings, which
+    usually come from a template), cut to a 6-letter stem."""
+    body = "\n".join(ln for ln in (d.get("body") or "").splitlines() if not ln.lstrip().startswith("#"))
+    text = normalize(f"{d.get('title') or ''} {body}")
+    out: dict[str, str] = {}
+    for w in re.findall(r"[a-z]{5,}", text):
+        if w not in STOP:
+            out.setdefault(w[:6], w)
+    return out
+
+
 class Relations:
     def __init__(self, ai: AI):
         self.ai = ai
@@ -47,11 +60,17 @@ class Relations:
         g = self.ai.index.graph(include_archived=True)
         return {frozenset((e["source"], e["target"])) for e in g["edges"]}
 
-    def suggest(self, doc_id: Optional[str] = None, limit: int = 30) -> dict:
+    def suggest(self, doc_id: Optional[str] = None, limit: int = 15) -> dict:
         emb = self.ai.embedder()
         self.ai.sync()
         vecs = self.ai.retriever.doc_vectors(emb)
-        docs = self.ai.retriever.docs()
+        docs = self.ai.retriever.docs(with_body=True)
+        lexical = emb.id.startswith("builtin")
+        words = {k: _content_words(d) for k, d in docs.items()} if lexical else {}
+        if words:  # words found in many documents (template headings, common verbs) say nothing
+            df = Counter(w for ws in words.values() for w in ws)
+            common_cut = max(3, len(words) // 6)
+            words = {k: {st: w for st, w in ws.items() if df[st] <= common_cut} for k, ws in words.items()}
         vecs = {k: v for k, v in vecs.items() if k in docs and not docs[k].get("archived")
                 and not (docs[k].get("frontmatter") or {}).get("memory")}
         linked = self._links()
@@ -68,6 +87,12 @@ class Relations:
                 if frozenset((a, b)) in linked:
                     continue
                 sim = cosine(vecs[a], vb)
+                if sim >= floor and lexical:
+                    # a lexical index on short notes finds spelling, not meaning: ask for shared
+                    # words or tags as well before proposing anything
+                    shared_tags = set(docs[a].get("tags") or []) & set(docs[b].get("tags") or [])
+                    if len(words[a].keys() & words[b].keys()) < 2 and not shared_tags:
+                        continue
                 if sim >= floor:
                     pairs.append((sim, a, b))
         pairs.sort(reverse=True)
@@ -82,6 +107,9 @@ class Relations:
             expl = []
             if shared:
                 expl.append("Condividono i tag " + ", ".join(f"#{t}" for t in shared) + ".")
+            common = sorted(words[a][st] for st in words[a].keys() & words[b].keys())[:6] if lexical else []
+            if common:
+                expl.append("Usano le stesse parole: " + ", ".join(common) + ".")
             if ev:
                 expl.append(f"I passaggi più vicini hanno una somiglianza di {ev['similarity']:.2f}.")
             if da.get("section") != db.get("section"):

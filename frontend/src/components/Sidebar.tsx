@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, BookOpen, Bot, CalendarClock, CheckCircle2, DoorOpen, Feather, FileUp, Hammer, Inbox, Library, Lightbulb, Moon,
+  AlertTriangle, BookOpen, Bot, Brain, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, FileUp, Hammer, Inbox, Library, Lightbulb, Moon,
   Network, PanelLeftClose, PanelLeftOpen, RefreshCw, ScrollText, Search, Settings, Sparkles, Star, Sun, UserRound,
 } from "lucide-react";
 import { api, type Status } from "../lib/api";
@@ -10,9 +10,10 @@ import { t } from "../lib/i18n";
 import { roomByKey, type RoomKey } from "../lib/rooms";
 import { cn, relativeTime } from "../lib/utils";
 import { useDataChanged } from "../lib/useApi";
+import { MODE_LABEL, type Mode } from "../lib/ai";
 
 type Key = keyof ReturnType<typeof t>["nav"];
-type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; room?: RoomKey; counter?: boolean; phase?: boolean };
+type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; room?: RoomKey; counter?: boolean };
 
 // The departments of the library. Names are metaphors; the second line always says plainly what is inside.
 const departments: Dept[] = [
@@ -24,7 +25,10 @@ const departments: Dept[] = [
   { to: "/library?room=personal", icon: UserRound, name: "L'Archivio Personale", plain: "Identità, esperienze, ricordi", room: "personal" },
   { to: "/timeline", icon: CalendarClock, name: "Le Cronache", plain: "La cronologia", room: "chronicle" },
   { to: "/search", icon: Search, name: "Il Catalogo", plain: "Ricerca nell'indice" },
-  { to: "/assistant", icon: Bot, name: "Lo Scrittoio del Bibliotecario", plain: "Assistente AI", phase: true },
+  { to: "/assistant", icon: Bot, name: "Lo Scrittoio del Bibliotecario", plain: "Domande alla biblioteca" },
+  { to: "/memory", icon: Brain, name: "Il Registro delle Memorie", plain: "Memorie da rivedere e confermate" },
+  { to: "/bridge", icon: Send, name: "Il Banco dei Messaggeri", plain: "Contesto per altre AI" },
+  { to: "/maintenance", icon: Wrench, name: "La Bottega del Restauro", plain: "Manutenzione e collegamenti" },
 ];
 const tools: { to: string; icon: typeof Inbox; key: Key }[] = [
   { to: "/graph", icon: Network, key: "graph" },
@@ -32,6 +36,7 @@ const tools: { to: string; icon: typeof Inbox; key: Key }[] = [
   { to: "/identity", icon: ScrollText, key: "identity" },
   { to: "/import", icon: FileUp, key: "import" },
   { to: "/onboarding", icon: Sparkles, key: "onboarding" },
+  { to: "/ai", icon: Cpu, key: "ai" },
   { to: "/settings", icon: Settings, key: "settings" },
 ];
 
@@ -56,6 +61,7 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
   const [status, setStatus] = useState<Status | null>(null);
   const [inbox, setInbox] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
+  const [mode, setMode] = useState<Mode | null>(null);
   const loc = useLocation();
   const room = new URLSearchParams(loc.search).get("room");
 
@@ -63,6 +69,7 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
     try {
       const [s, d] = await Promise.all([api.status(), api.dashboard()]);
       setStatus(s); setInbox(d.metrics.inbox); setOffline(false);
+      setMode((s.ai_mode as Mode) ?? null);
     } catch {
       setOffline(true);
     }
@@ -136,7 +143,6 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
                   </span>
                 )}
                 {!collapsed && d.counter && !!inbox && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum">{inbox}</span>}
-                {!collapsed && d.phase && <span className="text-[10px] text-subtle">{t().common.phase3}</span>}
               </NavLink>
             );
           })}
@@ -171,7 +177,7 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
           </NavLink>
         )}
         <div className={cn("flex items-center", collapsed ? "flex-col gap-1" : "justify-between px-2")}>
-          {!collapsed && <span className="text-[11px] text-subtle" title="Nessun dato viene inviato a servizi esterni">AI: modalità locale</span>}
+          {!collapsed && mode && <NavLink to="/ai" className="text-[11px] text-subtle hover:text-fg" title={mode === "local" ? "Nessun dato viene inviato a servizi esterni" : "Alcune operazioni possono inviare passaggi a un servizio esterno"}>AI: modalità {MODE_LABEL[mode].toLowerCase()}</NavLink>}
           <div className={cn("flex items-center gap-0.5", collapsed && "flex-col")}>
             <button onClick={toggleTheme} className="rounded p-1.5 text-subtle hover:text-fg hover:bg-elevated cursor-pointer" title={theme === "dark" ? "Tema chiaro" : "Tema scuro"} aria-label="Cambia tema">
               {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}

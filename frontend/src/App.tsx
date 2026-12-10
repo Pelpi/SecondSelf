@@ -9,6 +9,7 @@ import { NewDocDialog, type NewDocPreset } from "./components/NewDocDialog";
 import { Loading } from "./components/ui";
 import { ShellCtx, type Crumb } from "./lib/shell";
 import { ToastProvider } from "./lib/toast";
+import { ApprovalProvider } from "./components/Approval";
 import { cn } from "./lib/utils";
 import { Dashboard } from "./pages/Dashboard";
 
@@ -23,10 +24,14 @@ const Inbox = named(() => import("./pages/Inbox"), "Inbox");
 const GraphPage = named(() => import("./pages/Graph"), "GraphPage");
 const ImportPage = named(() => import("./pages/Import"), "ImportPage");
 const Onboarding = named(() => import("./pages/Onboarding"), "Onboarding");
-const PhaseNotice = named(() => import("./pages/PhaseNotice"), "PhaseNotice");
 const SettingsPage = named(() => import("./pages/Settings"), "SettingsPage");
 const DocumentPage = named(() => import("./pages/Document"), "DocumentPage");
 const SearchPage = named(() => import("./pages/Search"), "SearchPage");
+const LibrarianPage = named(() => import("./pages/Librarian"), "LibrarianPage");
+const AISettingsPage = named(() => import("./pages/AISettings"), "AISettingsPage");
+const MemoryPage = named(() => import("./pages/Memory"), "MemoryPage");
+const BridgePage = named(() => import("./pages/Bridge"), "BridgePage");
+const MaintenancePage = named(() => import("./pages/Maintenance"), "MaintenancePage");
 
 function useTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ss-theme") ?? "dark");
@@ -71,6 +76,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
+      <ApprovalProvider>
         <ShellCtx.Provider value={shell}>
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded focus:bg-surface focus:px-3 focus:py-2">Vai al contenuto</a>
           <div className="flex h-full">
@@ -91,7 +97,11 @@ export function App() {
                     <Route path="/identity" element={<Identity />} />
                     <Route path="/import" element={<ImportPage />} />
                     <Route path="/onboarding" element={<Onboarding />} />
-                    <Route path="/assistant" element={<PhaseNotice which="assistant" />} />
+                    <Route path="/assistant" element={<LibrarianPage />} />
+                    <Route path="/ai" element={<AISettingsPage />} />
+                    <Route path="/memory" element={<MemoryPage />} />
+                    <Route path="/bridge" element={<BridgePage />} />
+                    <Route path="/maintenance" element={<MaintenancePage />} />
                     <Route path="/settings" element={<SettingsPage theme={theme} toggleTheme={toggle} />} />
                     <Route path="/search" element={<SearchPage />} />
                     <Route path="/doc/:id" element={<DocumentPage />} />
@@ -109,6 +119,7 @@ export function App() {
           <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} />
           <NewDocDialog preset={newPreset} onClose={() => setNewPreset(null)} />
         </ShellCtx.Provider>
+      </ApprovalProvider>
       </ToastProvider>
     </MotionConfig>
   );

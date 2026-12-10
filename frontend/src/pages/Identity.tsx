@@ -62,7 +62,7 @@ export function Identity() {
         {unassigned.length ? unassigned.map((d) => <DocRow key={d.path} doc={d} />) : <Empty>Nessuno.</Empty>}
       </Card>
       <p className="mt-4 text-[12px] text-subtle">
-        La generazione assistita del profilo (proposte di aggiornamento basate sulla conoscenza esistente, da approvare una per una) arriva con l'integrazione AI nella Fase 3.
+        Per proporre aggiornamenti al profilo a partire dai tuoi documenti usa il <Link to="/memory" className="underline">Registro delle Memorie</Link>: ogni proposta va approvata una per una.
       </p>
     </div>
   );

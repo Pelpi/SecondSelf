@@ -1,3 +1,4 @@
+import { DocAI } from "../components/DocAI";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -489,6 +490,8 @@ export function DocumentPage() {
           {doc.tasks.length === 0 && <p className="mt-2 text-subtle">Aggiungi attività con <code>- [ ] testo</code> nella sezione “Attività” e milestone sotto “## Milestone”.</p>}
         </PanelSection>
       )}
+
+      <DocAI doc={doc} />
 
       <PanelSection title="Scheda">
         <div className="space-y-0.5">

@@ -35,6 +35,10 @@ export function splitHighlights(s: string): { text: string; hit: boolean }[] {
 
 /** History stamps look like 20261209T101530: render them as a local date-time. */
 export function formatStamp(s: string | null | undefined): string {
+  if (s && s[4] === "-") { // ISO 8601 (timestamps of the intelligence layer)
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+  }
   if (!s || s.length < 13) return s ?? "—";
   return `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)} ${s.slice(9, 11)}:${s.slice(11, 13)}`;
 }

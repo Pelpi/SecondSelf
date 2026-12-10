@@ -42,6 +42,22 @@ documenti vengono scritti nella vault. L'originale (se scegli di conservarlo) va
 ed è collegato dal documento. I file già importati vengono riconosciuti dall'impronta.
 Tutto avviene offline; i PDF scansionati (solo immagini) non hanno testo estraibile: niente OCR.
 
+## Collegare un modello AI (facoltativo)
+Tutto funziona anche senza. Per conversare con il Bibliotecario apri **Modelli e privacy AI** (`/ai`):
+
+- **Solo su questo computer**: installa [Ollama](https://ollama.com), poi per esempio
+  `ollama pull llama3.1` (conversazione) e `ollama pull nomic-embed-text` (ricerca semantica).
+  Aggiungi il provider *Ollama* (indirizzo predefinito `http://localhost:11434`) e assegna i modelli.
+- **Servizi esterni**: aggiungi Claude (Anthropic), OpenAI, Gemini o un'API compatibile OpenAI e
+  incolla la chiave. Le chiavi restano nel portachiavi del sistema (se è installato il pacchetto
+  facoltativo `keyring`) oppure in `secrets.json` nella cartella di stato, leggibile solo dal tuo
+  utente. Non finiscono mai nella vault, nei log o nella sincronizzazione; si rimuovono dalla stessa pagina.
+- La **modalità** decide cosa può uscire: *Locale* blocca ogni servizio esterno, *Assistita* mostra
+  cosa verrebbe inviato e chiede conferma ogni volta, *Connessa* invia senza chiedere ma mai le
+  sezioni escluse, i documenti con `private: true` o più passaggi del limite impostato.
+- Cronologia delle conversazioni, indice dei passaggi e registro delle operazioni stanno in
+  `ai.db` nella cartella di stato: sono per dispositivo e si possono ricostruire.
+
 ## Backup (fino alla Fase 4)
 La vault è una normale cartella: per un backup completo basta copiarla (o comprimerla in .zip).
 Backup automatici, ripristino e controlli di integrità arrivano nella Fase 4.

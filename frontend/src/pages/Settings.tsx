@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useApi, dataChanged } from "../lib/useApi";
@@ -75,10 +76,10 @@ export function SettingsPage({ theme, toggleTheme }: { theme: string; toggleThem
       </Card>
 
       <Card title="AI e privacy">
-        <Row k="Modalità AI" v={<Badge tone="ok">Locale — nessuna chiamata esterna</Badge>} />
+        <Row k="Modalità AI" v={<Badge tone={s.ai_mode === "local" ? "ok" : "warn"}>{({ local: "Locale", assisted: "Assistita", connected: "Connessa" } as Record<string, string>)[s.ai_mode]}</Badge>} />
         <Row k="Telemetria" v="Nessuna. Nessun account richiesto." />
         <Row k="Rete" v="Il backend ascolta solo su 127.0.0.1 (non accessibile da altri dispositivi)." />
-        <div className="px-4 py-2.5 text-[12px] text-subtle">I provider AI (Claude, OpenAI, Gemini, Ollama…) e le modalità Assistita/Connessa arrivano nella Fase 3. Le chiavi API saranno salvate solo nella cartella di stato locale.</div>
+        <div className="px-4 py-2.5 text-[12px] text-subtle">Provider, modelli, sezioni escluse e registro delle operazioni si gestiscono in <Link to="/ai" className="underline">Modelli e privacy AI</Link>. Le chiavi API restano nella cartella di stato locale o nel portachiavi del sistema.</div>
       </Card>
 
       <Card title="Avvertenze sulla sincronizzazione">

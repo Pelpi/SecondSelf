@@ -7,7 +7,8 @@ import { useMeta } from "../lib/meta";
 import { TypeIcon } from "../lib/types";
 import { dataChanged, useApi } from "../lib/useApi";
 import { cn } from "../lib/utils";
-import { Badge, Button, Card, ErrorBox, Field, Input, PageHeader, Select, Spinner, TagEditor } from "../components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Input, PageHeader, Segmented, Select, Spinner, TagEditor } from "../components/ui";
+import { ConversationImport } from "../components/ConversationImport";
 
 const ACCEPT = ".md,.markdown,.txt,.pdf,.docx,.json,.csv";
 interface Row {
@@ -18,6 +19,19 @@ interface Row {
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 export function ImportPage() {
+  const [kind, setKind] = useState<"files" | "conversations">(() => (new URLSearchParams(location.search).get("kind") === "conversations" ? "conversations" : "files"));
+  return (
+    <div className="mx-auto max-w-[1200px] px-8 py-8">
+      <PageHeader kicker="Importa" title="L'accettazione"
+        subtitle={kind === "files" ? "Markdown, testo, PDF, Word (.docx), JSON e CSV. Tutto avviene in locale: estrazione, anteprima, metadati e salvataggio come Markdown. Nessuna AI, nessun invio esterno."
+          : "Conversazioni esportate da ChatGPT, Claude o Gemini. Analizzate in locale, con anteprima e controllo dei duplicati."}
+        actions={<Segmented value={kind} onChange={setKind} options={[{ value: "files", label: "Documenti" }, { value: "conversations", label: "Conversazioni AI" }]} />} />
+      {kind === "files" ? <FileImport /> : <ConversationImport />}
+    </div>
+  );
+}
+
+function FileImport() {
   const meta = useMeta();
   const [rows, setRows] = useState<Row[]>([]);
   const [failed, setFailed] = useState<{ filename: string; error: string }[]>([]);
@@ -64,8 +78,7 @@ export function ImportPage() {
   const applyDefaults = () => setRows((rs) => rs.map((r) => (r.result?.status === "imported" ? r : { ...r, section: defaults.section, category: defaults.category, tags: [...new Set([...r.tags, ...defaults.tags])] })));
 
   return (
-    <div className="mx-auto max-w-[1200px] px-8 py-8">
-      <PageHeader kicker="Importa" title="L'accettazione" subtitle="Markdown, testo, PDF, Word (.docx), JSON e CSV. Tutto avviene in locale: estrazione, anteprima, metadati e salvataggio come Markdown. Nessuna AI, nessun invio esterno." />
+    <div>
 
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}

@@ -133,3 +133,34 @@ A presentation layer on top of Phase 2; the backend, the API and the Markdown fo
   `prefers-reduced-motion`.
 * **Code splitting**: every page is its own chunk. Entry ≈ 500 kB (React, router, motion, UI);
   three.js ≈ 925 kB, loaded only by the 3D scenes; React Flow ≈ 190 kB, only on the graph.
+
+## 7. Intelligence layer (Phase 3)
+
+All code lives in `backend/app/ai/`; the frontend talks to it through `/api/ai/*`
+(`frontend/src/lib/ai.ts`). Markdown stays the only source of truth: everything the layer keeps on
+its own is **derived and per device**, in the state folder, and can be deleted and rebuilt.
+
+| Module | Role |
+|---|---|
+| `store.py` | `state/ai.db` (chunks, FTS, vectors, candidates, chats, audit), `ai.json` (modes, providers without keys, task routing), `SecretStore` (OS keyring when the optional `keyring` package is installed, otherwise `secrets.json` with mode 0600) |
+| `providers.py` | One adapter per provider over the official REST APIs with `httpx` (no SDKs): Anthropic, OpenAI, Gemini, OpenAI-compatible, Ollama. Chat, streaming, structured output, embeddings, token estimate, model discovery. Keys travel only in headers and are masked in errors |
+| `privacy.py` | The single gate every model call goes through: `local` refuses non-local providers; `assisted` answers 428 with a preview (documents, passages, characters, tokens) until the user approves; `connected` sends without asking, but only within scope (excluded sections, `private: true`, a maximum number of passages) |
+| `chunking.py`, `embeddings.py`, `retrieval.py` | Heading-aware chunks; vectors keyed by chunk hash + embedder id (re-used when a file moves); hybrid retrieval = reciprocal-rank fusion of FTS and vectors, metadata filters, a boost for linked neighbours, a boost for documents of the type the question names, max 3 passages per document, a reason for every passage |
+| `rag.py` | The Librarian: prepare (all guards run before streaming starts) → stream (SSE). Citations are checked against the passages actually sent; invalid `[n]` are removed and reported. No passages → the answer says so |
+| `memory.py` | Memory candidates with passage, confidence, temporal status, related memories. Candidates whose passage is not in the document are dropped. Accepting writes a Markdown memory document (`memory: true`, history, sources, `valid_from` / `valid_until`); "I changed my mind" supersedes, "contradiction" keeps both and flags them |
+| `relations.py` | Link suggestions from local similarity (plus shared words or tags with the lexical index), evidence passages, optional model review of the relation type; graph exploration queries on real links |
+| `operations.py` | Summaries, analyses, comparisons, project briefs (reading aids, saved only on request as `inferred`), cataloguing proposals (applied only field by field on approval) |
+| `conv_import.py` | ChatGPT / Claude / Gemini (Takeout) / Markdown / JSON conversation exports → staged preview → Markdown documents in `14_AI_CONTEXT/conversazioni/`. Missing dates stay missing; duplicates detected by content hash |
+| `bridge.py` | Context packs built locally (no model): presets for Claude (XML tags), ChatGPT, Gemini, generic; Markdown / text / JSON; token budget enforced on the final text; every excluded item listed with its reason |
+| `maintenance.py` | Local checks only (inbox, missing metadata, orphans, duplicates, stale projects, contradictions, pending proposals) |
+| `api.py` | Router; maps errors to 428 (approval with preview), 403 (privacy), 409 (not configured), 502 (provider failed — "no other provider was used") |
+
+Rules enforced in code and covered by `tests/test_ai.py`: no automatic fallback between providers;
+nothing AI-generated becomes a confirmed fact without a click; no background job sends data out
+(only local embeddings are computed automatically); the audit log stores operation, provider, model,
+external yes/no, document ids and outcome — never keys, prompts or text.
+
+The built-in embedder (`builtin:hash-768-v1`) is **lexical**: hashed words, stems and character
+4-grams. It runs anywhere with no download and handles inflections and near-paraphrases, but it does
+not know synonyms. Assigning an embedding model (for example `nomic-embed-text` on Ollama) switches
+retrieval to real semantic vectors; the index re-embeds on request.

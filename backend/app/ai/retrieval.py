@@ -44,6 +44,24 @@ def keyword_query(q: str) -> Optional[str]:
     return " OR ".join(f'"{w}"*' for w in dict.fromkeys(words))
 
 
+# Words in a question that name a kind of document ("a quali progetti…", "quali idee…").
+# Matching documents of that type join the ranking even when they share no words with
+# the question; the reason says so. Patterns are Italian stems, matched on word starts.
+TYPE_INTENT: list[tuple[str, str, str]] = [
+    (r"progett", "project", "progetto"), (r"ide[ae]\b", "idea", "idea"), (r"ipotes", "hypothesis", "ipotesi"),
+    (r"decision|decis[oi]\b|ho decis", "decision", "decisione"), (r"competenz|abilit[aà]", "skill", "competenza"),
+    (r"obiettiv|traguard", "goal", "obiettivo"), (r"preferenz|preferisc", "preference", "preferenza"),
+    (r"convinzion", "belief", "convinzione"), (r"opinion", "opinion", "opinione"),
+    (r"esperienz", "experience", "esperienza"), (r"person[ae]\b|contatt", "person", "persona"),
+]
+ACTIVE = {"active", "in_progress", "planning", "planned"}
+
+
+def type_intent(q: str) -> list[tuple[str, str]]:
+    ql = normalize(q)
+    return [(t, lab) for pat, t, lab in TYPE_INTENT if re.search(r"\b(?:" + pat + ")", ql)]
+
+
 class Retriever:
     def __init__(self, store: AIStore, index):
         self.store = store
@@ -231,6 +249,30 @@ class Retriever:
                 scores[cid] = scores.get(cid, 0) + 1.0 / (RRF_K + rank)
                 label = "significato simile" if not embedder.id.startswith("builtin") else "formulazione simile"
                 reasons.setdefault(cid, []).append(f"{label} ({sim:.2f})")
+
+        # documents of the type the question asks about
+        intent = type_intent(q) if mode == "hybrid" else []
+        if intent:
+            wants_current = bool(re.search(r"\b(sto|stai|attual|in corso|attiv|adesso|ora)\b", normalize(q)))
+            for typ, lab in intent:
+                cands = [d for did, d in docs.items() if did in allowed and d.get("type") == typ]
+                def best_chunk(did: str) -> tuple[Optional[str], float]:
+                    c = [(cid, s) for cid, s in sims.items() if cid.startswith(did + "#")]
+                    if c:
+                        return max(c, key=lambda x: x[1])
+                    r = self.store.one("SELECT chunk_id FROM chunks WHERE doc_id=? ORDER BY start_line LIMIT 1", (did,))
+                    return (r["chunk_id"] if r else None), 0.0
+                scored = []
+                for d in cands:
+                    cid, sim = best_chunk(d["id"])
+                    if cid:
+                        active = (d.get("status") or "") in ACTIVE
+                        scored.append((cid, (active if wants_current else 0, sim, d.get("updated") or ""), active))
+                scored.sort(key=lambda x: x[1], reverse=True)
+                for rank, (cid, _, active) in enumerate(scored[:8]):
+                    scores[cid] = scores.get(cid, 0) + 1.0 / (RRF_K + rank)
+                    why = f"è un documento di tipo «{lab}», come chiesto"
+                    reasons.setdefault(cid, []).append(why + (" (in corso)" if wants_current and active else ""))
 
         ranked = sorted(scores.items(), key=lambda x: -x[1])
         # relationship boost: neighbours of the top documents

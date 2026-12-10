@@ -152,6 +152,10 @@ def test_search_modes_and_filters(env):
     assert {r["title"] for r in f} == {"Orti urbani modulari"}
     proj = c.post("/api/ai/search", json={"q": "three.js", "filters": {"tags": ["software"]}}).json()["results"]
     assert proj and all(r["title"] == "Scelta del motore di rendering" for r in proj)
+    # a question that names a kind of document brings in documents of that kind, and says why
+    asked = c.post("/api/ai/search", json={"q": "A quali progetti sto lavorando?"}).json()["results"]
+    hit = next(r for r in asked if r["title"] == "Lampada parametrica")
+    assert any("tipo «progetto»" in why for why in hit["reasons"])
     # keyword search of Phase 2 still works without any AI provider
     assert c.get("/api/search", params={"q": "legatoria"}).json()
 
