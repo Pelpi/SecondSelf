@@ -161,6 +161,21 @@ See [SELF_CASTLE.md](SELF_CASTLE.md) §7–14.
 - One room layout per floor (furniture and materials vary, the plan does not); no free floor-plan editor
 - At most 8 shelves per room (small groups are merged)
 
+## The living castle: inhabitants and daily discoveries ✅
+See [LIVING_CASTLE.md](LIVING_CASTLE.md).
+- [x] Six residents (Callimaco + archivist, cartographer, inventor, chronicler, researcher) sharing one local model, with prompts, tools and permissions
+- [x] Persistent job queue: statuses, dedupe, retries, timeouts, cancel, resume, rate limit, quiet hours, waits while the 3D view is in use
+- [x] Daily Council (stored once per day), Discoveries/Rediscoveries/Opportunities, Notice Board and Research Board with review actions
+- [x] Chronicles (day/week/month) from recorded events only; Markdown/PDF export, archive into the vault
+- [x] Knowledge Garden with explicit stage criteria; Observatory
+- [x] Residents in the 3D castle driven by real job state; Council table in 3D
+- [x] Environment: day/night, seasons, local weather, water and wind shaders, quality modes, 2D view
+- [x] Graceful degradation when the local model is unreachable
+
+### Not done (honest list)
+- Residents do not walk inside the 3D interiors
+- No background service: residents work only while the app is open (by design, no consent asked yet)
+
 ## Phase 4 — Reliability
 - [ ] Automatic + manual backups (zip of the vault, in the state folder), backup history, restore
 - [ ] Integrity checks (YAML validity, broken links, duplicate ids, orphan history)

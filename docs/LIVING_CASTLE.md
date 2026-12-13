@@ -35,19 +35,55 @@ cosa no.
 6. **Locale.** Nessun servizio esterno; gli agenti in background usano solo provider locali; edifici
    privati e Torre Personale restano protetti come prima.
 
-## 3. Milestone
+## 3. Milestone (tutte completate)
 | # | Contenuto | File principali |
 |---|---|---|
-| 1 | Ambiente: acqua animata con cascata, vento (bandiere, alberi, erba, fiori), fumo, torce e lanterne, finestre, ciclo giorno-notte (mattina, giorno, tramonto, notte), stagioni e meteo locali, dettagli architettonici (cortile, fontana, pontile, giardini) | `three/environment.ts`, `three/Ambient.tsx`, `Castle3D.tsx` |
-| 2 | Abitanti visibili: figure low-poly per ruolo, animazioni a stati, percorsi a waypoint, stati legati ai job reali, presenza nelle stanze, Alloggi degli abitanti | `three/Residents.tsx`, `pages/Residents.tsx` |
-| 3 | Agenti: definizioni, prompt, permessi, coda persistente (QUEUED, RUNNING, COMPLETED, NEEDS_REVIEW, FAILED, CANCELLED), retry, timeout, ripresa, registro | `app/residents/*` |
-| 4 | Consiglio quotidiano, Scoperte, Bacheca, Bacheca delle attività, Cronache | `app/residents/council.py`, pagine relative |
-| 5 | Giardino della Conoscenza con criteri espliciti | `app/residents/garden.py`, `three/Garden3D.tsx` |
-| 6 | Osservatorio e Sala delle Cronache | `pages/Observatory.tsx`, `pages/Chronicles.tsx` |
-| 7 | Qualità (Alta, Bilanciata, Prestazioni), test, documentazione | — |
+| 1 | Ambiente: fiume che scorre e cascata sul bordo del diorama (shader), vento su chiome e bandiere, fumo dal comignolo, lanterne con luce reale alla porta, finestre accese di notte; mattino, giorno, tramonto, notte con luna e stelle; stagioni; sereno, nuvole, pioggia, temporale con lampi, nebbia, neve; uccelli nei giorni sereni | `lib/environment.ts`, `three/Atmosphere.tsx`, `three/Castle3D.tsx`, `components/EnvControl.tsx` |
+| 2 | Abitanti visibili davanti al castello, con lo stato reale dei job; figure low-poly per ruolo con pose (cammina, legge, scrive, studia mappe, parla, riposa) | `three/Figures.tsx`, `three/Inhabitants.tsx` |
+| 3 | Agenti: definizioni, prompt, permessi, coda persistente (QUEUED, RUNNING, COMPLETED, NEEDS_REVIEW, FAILED, CANCELLED), retry, timeout, ripresa, registro, quartiere degli abitanti | `app/residents/*`, `pages/Residents.tsx` |
+| 4 | Consiglio quotidiano (tavola 3D), Scoperte, Bacheca del Cortile, Bacheca delle Ricerche, Cronache con export | `app/residents/council.py`, `pages/Council.tsx`, `pages/Board.tsx`, `pages/Chronicles.tsx` |
+| 5 | Giardino della Conoscenza con criteri espliciti (3D ed elenco) | `app/residents/garden.py`, `pages/Garden.tsx`, `three/Garden3D.tsx` |
+| 6 | Osservatorio | `app/residents/observatory.py`, `pages/Observatory.tsx` |
+| 7 | Qualità (Automatica, Alta, Bilanciata, Prestazioni), vista 2D, test, documentazione | — |
 
 ## 4. Dati
 Tutto ciò che è prodotto dagli abitanti vive nella cartella di **stato** del dispositivo
 (`residents.db`), come chat e proposte AI: è derivato e non viene sincronizzato. Le cronache possono
 essere archiviate nella vault come documento (azione esplicita) o esportate in Markdown/PDF.
 Nessuno schema esistente è modificato.
+
+## 5. Come si usa
+- **Il Consiglio del Giorno** (`/council`): per impostazione si prepara la prima volta che apri SELF
+  CASTLE nella giornata (o la mattina/la sera, o solo a mano: *Quartiere degli abitanti → Impostazioni*).
+  Ogni specialista esegue il suo compito come job registrato; Callimaco raccoglie. Un rapporto per
+  giorno, conservato: riaprirlo non lo rigenera.
+- **La Bacheca del Cortile** (`/board`, campanella in alto): scoperte, riscoperte, opportunità,
+  collegamenti e proposte. Ognuna dice perché, chi l'ha generata, da quali documenti, cosa è noto e
+  cosa è ipotesi, e il prossimo passo. Azioni: accetta, rifiuta, approfondisci, rendi attività,
+  collega a un progetto, archivia. Nessuna notifica duplicata (impronta per contenuto).
+- **La Bacheca delle Ricerche** (`/quests`): suggerimenti facoltativi e motivati, senza punti.
+- **La Sala delle Cronache** (`/chronicles`): cronache del giorno, della settimana e del mese, solo da
+  eventi registrati; esporta in Markdown, stampa in PDF, archivia nella vault (azione esplicita).
+- **Il Giardino** (`/garden`) e **l'Osservatorio** (`/observatory`): osservazione, nessuna modifica.
+- **Parlare con un abitante**: dalla pagina di Callimaco, "Parla con"; la risposta mostra sempre chi
+  risponde e se la domanda è stata affidata da Callimaco.
+- **Ambiente del castello**: pulsante in alto a destra nella home. Ora, stagione e meteo automatici
+  o fissati; animazioni complete, ridotte o nessuna; qualità; vista 2D.
+
+## 6. Comportamenti garantiti (verificati dai test)
+- Senza modello configurato il Consiglio è comunque completo (parte deterministica) e non inventa sintesi.
+- Se Ollama non risponde o va in timeout, il job conserva i risultati deterministici e lo dice
+  (`model.unavailable` nel registro) invece di fallire.
+- Il lavoro programmato non usa mai provider esterni; la Torre Personale è esclusa salvo consenso nelle impostazioni.
+- Proposte del modello senza citazioni valide vengono scartate.
+- Coda persistente: i job interrotti riprendono al riavvio; deduplica; annullamento; 3 tentativi.
+- Le esecuzioni perse (mattino, sera, settimana, mese) vengono recuperate al primo avvio utile.
+
+## 7. Limiti noti
+- Gli abitanti lavorano **solo mentre SELF CASTLE è aperto**: nessun servizio di sistema viene installato.
+- Gli abitanti sono visibili nella piazza davanti al castello (il cortile interno è nascosto dalle
+  mura nell'inquadratura abituale); non entrano ancora negli interni 3D.
+- Il meteo è decorativo e generato localmente: non corrisponde al meteo reale.
+- La qualità della parte "semantica" dipende dal modello locale (consigliato `qwen3.5:4b`); con un
+  modello piccolo le sintesi sono brevi e prudenti.
+- La cronaca in PDF usa la stampa del browser (nessuna dipendenza aggiuntiva).

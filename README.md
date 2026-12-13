@@ -28,10 +28,14 @@ Dettagli: [docs/SETUP.md](docs/SETUP.md).
 | [docs/KNOWLEDGE_SCHEMA.md](docs/KNOWLEDGE_SCHEMA.md) | Schema dei documenti (EN) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fasi, milestone, MVP e stato attuale (EN) |
 | [docs/SELF_CASTLE.md](docs/SELF_CASTLE.md) | Il passaggio a SELF CASTLE: analisi, mappa, piano, limiti |
+| [docs/LIVING_CASTLE.md](docs/LIVING_CASTLE.md) | Il castello vivo: abitanti, agenti locali, Consiglio, Bacheche, Cronache, Giardino, Osservatorio, ambiente |
 
 ## Stato
 **Fasi 1, 2 e 3 completate**: fondamenta, gestione della conoscenza con l'identità visiva della
 biblioteca, e lo strato di intelligenza (Bibliotecario, memorie, collegamenti, Context Bridge).
+**Il castello vivo** è attivo: sei abitanti (Callimaco e cinque specialisti) lavorano sui tuoi
+documenti con il modello locale, in coda e uno alla volta, e propongono (mai decidono) dal Consiglio
+del Giorno e dalla Bacheca. Il castello ha giorno e notte, stagioni e meteo generati localmente.
 Backup automatici e ripristino arrivano nella Fase 4.
 Vedi la [roadmap](docs/ROADMAP.md), che elenca anche ciò che non è ancora fatto.
 
