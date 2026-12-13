@@ -22,10 +22,12 @@ Dopo aver aggiornato il codice: `start.bat update` (reinstalla e ricompila).
 Linux/macOS: `./start.sh` (e `./start.sh update`).
 
 ## Collegamento sul desktop (Windows)
-Tasto destro su `desktop\crea-collegamento.ps1` → *Esegui con PowerShell*: crea **SELF CASTLE**
-sul desktop con l'icona del castello (`desktop\self-castle.ico`), avviato a terminale ridotto.
-In alternativa, a mano: tasto destro su `start.bat` → *Crea collegamento*, poi *Proprietà* →
-*Cambia icona* → `desktop\self-castle.ico`.
+Al primo avvio `start.bat` crea da solo l'icona **SELF CASTLE** sul desktop e nel menu Start
+(con l'icona del castello, terminale ridotto a icona); se c'è già non la tocca.
+Per ricrearla in qualsiasi momento: doppio clic su `desktop\crea-collegamento.bat`, oppure `start.bat collegamento`.
+Funziona anche con il desktop spostato su OneDrive e senza cambiare le impostazioni di PowerShell.
+In alternativa, a mano: tasto destro su `start.bat` → *Invia a* → *Desktop (crea collegamento)*, poi
+*Proprietà* → *Cambia icona* → `desktop\self-castle.ico`.
 
 ## Dove stanno i dati
 - **Vault** (la tua conoscenza): `C:\Users\<te>\SECOND-SELF` — file Markdown leggibili con qualsiasi editor (anche Obsidian).

@@ -3,6 +3,7 @@ REM SELF CASTLE (gia' SECOND SELF) - avvio con un comando (Windows).
 REM Primo avvio: crea l'ambiente Python e compila l'interfaccia. Poi apre la finestra dell'app.
 REM "start.bat update"  reinstalla le dipendenze e ricompila l'interfaccia (dopo un aggiornamento).
 REM "start.bat browser" apre l'interfaccia in una scheda del browser invece che in una finestra.
+REM "start.bat collegamento" (ri)crea l'icona SELF CASTLE sul desktop e nel menu Start.
 setlocal
 cd /d "%~dp0"
 title SELF CASTLE
@@ -15,6 +16,11 @@ if errorlevel 1 (
 )
 
 set "MODE=--desktop"
+if /I "%~1"=="collegamento" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0desktop\crea-collegamento.ps1"
+  pause
+  goto :eof
+)
 if /I "%~1"=="update" (
   if exist backend\.venv rmdir /s /q backend\.venv
   if exist frontend\dist rmdir /s /q frontend\dist
@@ -25,6 +31,8 @@ if not exist backend\.venv\Scripts\python.exe (
   echo Prima installazione: preparo l'ambiente Python...
   python -m venv backend\.venv || goto :fail
   backend\.venv\Scripts\python -m pip install --disable-pip-version-check -q -r backend\requirements.txt || goto :fail
+  echo Creo l'icona SELF CASTLE sul desktop e nel menu Start...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0desktop\crea-collegamento.ps1" -SeManca
 )
 
 REM Ricompila l'interfaccia se manca o se i sorgenti sono piu' recenti della versione compilata

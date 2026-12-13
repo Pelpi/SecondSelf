@@ -16,7 +16,7 @@ hai fatto e cosa vuoi fare.
 
 ## Avvio rapido (Windows)
 Requisiti: Python 3.11+ e (solo la prima volta) Node.js LTS. Poi doppio clic su **`start.bat`**:
-si apre la finestra di SELF CASTLE. Per l'icona sul desktop: `desktop\crea-collegamento.ps1`.
+si apre la finestra di SELF CASTLE. Il primo avvio mette l'icona sul desktop e nel menu Start (per ricrearla: doppio clic su `desktop\crea-collegamento.bat`).
 Dettagli: [docs/SETUP.md](docs/SETUP.md).
 
 ## Documentazione
