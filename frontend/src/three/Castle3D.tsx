@@ -13,6 +13,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdaptiveDpr, Html, OrbitControls, PerformanceMonitor } from "@react-three/drei";
+import { Inhabitants, pingInteractive } from "./Inhabitants";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import type { TowerKey } from "../lib/api";
@@ -224,6 +225,7 @@ function Trees({ p, count, avoid }: { p: Pal; count: number; avoid: [number, num
       if (inside && (Math.abs(x) < 1.9 && Math.abs(z) < 1.9)) continue;   // not inside the keep
       if (!inside && Math.abs(z - riverZ(x)) < 2.3) continue;              // not in the river
       if (!inside && x > -1.6 && x < 1.6 && z > 6) continue;               // keep the bridge road clear
+      if (!inside && x > -4.4 && x < 4.4 && z > 7.6 && z < 10.8) continue;  // the square where the residents work
       if (!inside && Math.hypot(x, z) > 25) continue;
       if (!inside && avoid.some(([ax, az, ar]) => Math.hypot(x - ax, z - az) < ar + 0.9)) continue; // not on a building
       const s = (inside ? 0.6 : 0.75) + rand(i * 3.1) * 0.5, y = inside ? Y0 : 0;
@@ -871,7 +873,7 @@ const Castle3D = forwardRef<CastleHandle, {
   }, [fly, onOpen, bySlug]);
 
   return (
-    <div ref={wrap} className="relative h-full w-full" onPointerDown={() => setIdle(false)}>
+    <div ref={wrap} className="relative h-full w-full" onPointerDown={() => { setIdle(false); pingInteractive(); }} onWheel={pingInteractive}>
       <Canvas frameloop={active ? "always" : "never"} dpr={[1, quality === "high" ? 1.75 : 1]} shadows={quality === "high"}
         camera={{ position: [24, 24, 30], fov: 30, near: 0.2, far: 180 }}
         gl={{ antialias: quality === "high", alpha: true, powerPreference: weak ? "low-power" : "default" }}
@@ -889,6 +891,7 @@ const Castle3D = forwardRef<CastleHandle, {
         <Trees p={p} count={quality === "high" ? 90 : 45} avoid={avoid} />
         <Walls p={p} />
         <Keep p={p} onOpen={() => open("keep")} hover={hover === "keep"} setHover={(h) => setHover(h ? "keep" : null)} labels={labels} total={data.total} />
+        <Inhabitants active={active} labels={labels} wood={p.wood} reduce={reduce} />
         {data.buildings.map((b) => (
           <group key={b.slug}>
             {!b.is_system && <PathTo b={b} p={p} />}
