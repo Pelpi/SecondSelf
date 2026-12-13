@@ -1,4 +1,6 @@
-# SECOND SELF
+# SELF CASTLE — The Knowledge Castle
+
+*(già SECOND SELF: stessa applicazione, stessi dati, nuova identità.)*
 
 Memoria digitale personale, privata e *local-first*: un sistema di gestione della conoscenza che
 costruisce, nel tempo, una rappresentazione strutturata e ricercabile di chi sei, cosa sai, cosa
@@ -13,7 +15,8 @@ hai fatto e cosa vuoi fare.
 - **Provenienza esplicita**: ogni informazione dice se è confermata, estratta, interpretata da un'AI, da verificare o superata.
 
 ## Avvio rapido (Windows)
-Requisiti: Python 3.11+ e (solo la prima volta) Node.js LTS. Poi doppio clic su **`start.bat`**.
+Requisiti: Python 3.11+ e (solo la prima volta) Node.js LTS. Poi doppio clic su **`start.bat`**:
+si apre la finestra di SELF CASTLE. Per l'icona sul desktop: `desktop\crea-collegamento.ps1`.
 Dettagli: [docs/SETUP.md](docs/SETUP.md).
 
 ## Documentazione
@@ -24,6 +27,7 @@ Dettagli: [docs/SETUP.md](docs/SETUP.md).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architettura, rischi individuati e decisioni (EN) |
 | [docs/KNOWLEDGE_SCHEMA.md](docs/KNOWLEDGE_SCHEMA.md) | Schema dei documenti (EN) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fasi, milestone, MVP e stato attuale (EN) |
+| [docs/SELF_CASTLE.md](docs/SELF_CASTLE.md) | Il passaggio a SELF CASTLE: analisi, mappa, piano, limiti |
 
 ## Stato
 **Fasi 1, 2 e 3 completate**: fondamenta, gestione della conoscenza con l'identità visiva della
@@ -32,14 +36,37 @@ Backup automatici e ripristino arrivano nella Fase 4.
 Vedi la [roadmap](docs/ROADMAP.md), che elenca anche ciò che non è ancora fatto.
 
 ## Cosa fa oggi
-L'interfaccia è pensata come **la biblioteca di una persona**: i tipi di documento sono raccolti in
-sei *sale* (Laboratorio, Sala delle Idee, Sala di Lettura, Collezione Personale, Cronaca, Archivio).
-Le sale sono solo un modo di guardare: tipi, cartelle e file restano quelli di sempre.
+L'interfaccia è **un castello**: la home mostra un castello low-poly in 3D (senza WebGL, la stessa
+scena in SVG) e il menu si apre a scomparsa dal pulsante in alto a sinistra (o `Ctrl+\`).
+Ogni documento appartiene a una delle **quattro torri**, che sono viste logiche dello stesso
+archivio: nulla viene spostato o copiato.
 
-- **Ingresso** (dashboard): una frase che riassume lo stato reale della vault, le azioni principali,
-  le sale con i loro volumi e, al centro, una rotonda 3D che mostra un volume per documento e un
-  arco per ogni collegamento tra sale. Senza WebGL (o con risparmio energetico) la stessa scena è
-  disegnata in SVG.
+| Torre | Cosa custodisce |
+|---|---|
+| Cultura | studio, scienza, storia, libri, articoli, ricerche, corsi |
+| Lavoro | aziende, clienti, software, progetti professionali, riunioni |
+| Creatività | design, scrittura, arte, fotografia, 3D, esperimenti |
+| Personale | diario, riflessioni, obiettivi, decisioni, relazioni (protetta: solo modelli locali) |
+
+La torre si decide così: scelta esplicita (`tower:` nel frontmatter) > sezione della vault >
+parole del documento > tipo. Ogni documento mostra il motivo e si può spostare dalla sua scheda.
+
+- **Il Castello** (home): saluto, domanda a Callimaco, numeri reali, stato dell'AI e delle
+  importazioni; clic su una torre per entrarci (la telecamera vola verso di essa), trascina file
+  o cartelle su una torre per proporla come destinazione.
+- **Le quattro torri** (`/tower/<torre>`): conteggi, documenti recenti, progetti, preferiti, tipi,
+  categorie e tag; chiedi a Callimaco solo dentro quella torre; importa direttamente lì.
+- **La Camera d'Ingresso** (`/import`): file, cartelle intere e archivi ZIP; HTML, JSONL, Excel,
+  SVG, immagini, audio, video e codice oltre ai formati precedenti; controllo di integrità,
+  impronta e duplicati; torre proposta con motivo, proposta facoltativa di Callimaco (solo un
+  suggerimento); gli originali multimediali sono sempre conservati; i file analizzati e non
+  ancora confermati si riprendono dopo un riavvio.
+- **Callimaco** (`/assistant`, il bibliotecario): risponde solo dai tuoi documenti, mostra le fonti
+  con il loro grado di affidabilità (*Confermato*, *Estratto*, *Interpretazione AI*, *Ipotesi*) e la
+  torre; il ritratto mostra lo stato reale (in attesa, in ascolto, ricerca nell'archivio, risposta,
+  incertezza, errore…).
+- **Il Grafo della Conoscenza**: colori per torre, collegamenti tra torri diverse, relazioni
+  suggerite dall'AI disegnate a parte (a puntini) finché non le confermi.
 - **Documenti**: modalità lettura (tipografia editoriale, indice dei titoli, "chi cita questo
   documento", "sullo stesso scaffale"), modifica e *Concentrazione* senza distrazioni (Esc per uscire).
   Crea, modifica (Markdown con anteprima e barra di formattazione), duplica, archivia/ripristina,
@@ -58,12 +85,13 @@ Le sale sono solo un modo di guardare: tipi, cartelle e file restano quelli di s
 - **Grafo** in due modi: *Piano* (2D, React Flow) e *Spazio* (3D, raggruppato per sala; i nodi più
   collegati restano etichettati). Lo Spazio compare solo se il browser supporta WebGL.
 - **Cronaca**: i documenti nel tempo, per data dell'evento, di annotazione o di modifica.
-- **Importazione offline**: `.md .txt .pdf .docx .json .csv` con anteprima e metadati modificabili;
-  gli originali vanno in `99_ASSETS/`, i duplicati vengono riconosciuti. Nessuna AI coinvolta.
-- **Lo Scrittoio del Bibliotecario** (`/assistant`): domande alla tua biblioteca con risposte in
-  streaming, citazioni verificate collegate al pannello delle fonti, domande di approfondimento,
-  cronologia, rigenera e modifica. Se nei documenti non c'è la risposta, lo dice.
-- **Modelli e privacy AI** (`/ai`): Claude, OpenAI, Gemini, API compatibili OpenAI e Ollama;
+- **Importazione offline**: anteprima e metadati modificabili; gli originali vanno in `99_ASSETS/`,
+  i duplicati vengono riconosciuti. L'AI interviene solo se chiedi la proposta di Callimaco.
+- **Callimaco** in dettaglio: risposte in streaming, citazioni verificate collegate al pannello delle
+  fonti, domande di approfondimento, cronologia, rigenera e modifica. Se nei documenti non c'è la
+  risposta, lo dice.
+- **Modelli e privacy AI** (`/ai`): parametri di generazione per Ollama (temperatura, contesto,
+  permanenza in memoria, richieste in parallelo), protezione della Torre Personale; Claude, OpenAI, Gemini, API compatibili OpenAI e Ollama;
   modello per compito; modalità *Locale* (nulla esce), *Assistita* (vedi e approvi ogni invio),
   *Connessa* (entro limiti di ambito); sezioni escluse; registro delle operazioni. Nessun provider
   sostituisce un altro in caso di errore. Senza provider tutto il resto funziona.

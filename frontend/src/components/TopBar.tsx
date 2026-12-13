@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, Feather, Plus, Search } from "lucide-react";
+import { ChevronRight, Feather, Menu, Plus, Search } from "lucide-react";
+import { CastleMark } from "./CastleMark";
 import { t } from "../lib/i18n";
 import { roomByKey } from "../lib/rooms";
 import { useShell, type Crumb } from "../lib/shell";
@@ -21,11 +22,17 @@ function routeCrumbs(path: string, search: string): Crumb[] {
 /** Always-present bar: where you are, and the three actions available everywhere. */
 export function TopBar({ crumbs }: { crumbs: Crumb[] | null }) {
   const loc = useLocation();
-  const { openSearch, openCapture, openNew } = useShell();
+  const { openSearch, openCapture, openNew, menuOpen, toggleMenu } = useShell();
   const trail: Crumb[] = [{ label: t().nav.dashboard, to: "/" }, ...(crumbs ?? routeCrumbs(loc.pathname, loc.search))];
   const home = loc.pathname === "/";
   return (
-    <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line/70 bg-bg/80 px-5 backdrop-blur-md md:px-8">
+    <header className={home
+      ? "absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-5 md:px-8"
+      : "sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line/70 bg-bg/80 px-5 backdrop-blur-md md:px-8"}>
+      <button onClick={toggleMenu} aria-expanded={menuOpen} aria-controls="menu" title="Menu (Ctrl \)" aria-label="Apri il menu"
+        className="flex h-9 items-center gap-2 rounded-full border border-line bg-surface/80 pl-2 pr-3.5 text-[13px] shadow-[0_1px_2px_rgba(57,53,47,0.08)] backdrop-blur transition-colors hover:border-line-strong cursor-pointer">
+        <Menu className="size-4" /><CastleMark className="size-5 text-accent" /><span className="font-display text-[17px] leading-none">Self Castle</span>
+      </button>
       <nav aria-label="Percorso" className="min-w-0 flex-1">
         {!home && (
           <ol className="flex min-w-0 items-center gap-1 text-[12.5px] text-subtle">

@@ -5,6 +5,8 @@ import {
   CalendarClock, Clock, CornerDownLeft, DoorOpen, Feather, FileUp, FolderKanban, Gavel, Hash, Inbox, Library,
   Lightbulb, Moon, Network, Plus, Search, Settings, Star, Sun, X,
 } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
+import { TOWERS } from "../lib/towers";
 import { api, docUrl, type SearchHit } from "../lib/api";
 import { label, t } from "../lib/i18n";
 import { ROOMS } from "../lib/rooms";
@@ -81,12 +83,17 @@ export function CommandPalette({ open, onClose, theme, toggleTheme }: { open: bo
       { key: "new-project", group: "Crea", icon: <FolderKanban className="size-4" />, text: "Nuovo progetto", title: "Nuovo progetto", run: () => create({ type: "project", title: ql || undefined }) },
       { key: "new-decision", group: "Crea", icon: <Gavel className="size-4" />, text: "Nuova decisione", title: "Nuova decisione", run: () => create({ type: "decision", title: ql || undefined }) },
       { key: "capture", group: "Crea", icon: <Feather className="size-4" />, text: "Annota nell'Inbox", title: "Annota nell'Inbox", right: "Ctrl J", run: () => { onClose(); openCapture(); } },
-      { key: "import", group: "Crea", icon: <FileUp className="size-4" />, text: "Importa file", title: "Importa file", run: () => go("/import") },
-      { key: "dash", group: "Vai a", icon: <DoorOpen className="size-4" />, text: "Ingresso dashboard", title: "Ingresso", run: () => go("/") },
+      { key: "import", group: "Crea", icon: <FileUp className="size-4" />, text: "Importa file cartelle zip camera d'ingresso", title: "Importa nella Camera d'Ingresso", run: () => go("/import") },
+      { key: "dash", group: "Vai a", icon: <DoorOpen className="size-4" />, text: "Castello home dashboard", title: "Il Castello", run: () => go("/") },
+      { key: "callimaco", group: "Vai a", icon: <MessageCircleQuestion className="size-4" />, text: "Callimaco bibliotecario domanda chiedi", title: "Chiedi a Callimaco", run: () => go(ql ? `/assistant?q=${encodeURIComponent(ql)}` : "/assistant") },
+      ...TOWERS.map((t) => ({
+        key: `tower-${t.key}`, group: "Vai a", text: `${t.name} torre ${t.short}`,
+        icon: <t.icon className="size-4" style={{ color: t.hue }} />, title: t.name, run: () => go(t.to),
+      })),
       { key: "inbox", group: "Vai a", icon: <Inbox className="size-4" />, text: "Inbox", title: "Inbox", run: () => go("/inbox") },
-      { key: "lib", group: "Vai a", icon: <Library className="size-4" />, text: "Libreria archivio", title: "Libreria", run: () => go("/library") },
+      { key: "lib", group: "Vai a", icon: <Library className="size-4" />, text: "Grande Archivio libreria", title: "Il Grande Archivio", run: () => go("/library") },
       { key: "proj", group: "Vai a", icon: <FolderKanban className="size-4" />, text: "Progetti laboratorio", title: "Progetti", run: () => go("/projects") },
-      { key: "graph", group: "Vai a", icon: <Network className="size-4" />, text: "Grafo della conoscenza mappa", title: "Grafo", run: () => go("/graph") },
+      { key: "graph", group: "Vai a", icon: <Network className="size-4" />, text: "Grafo della conoscenza mappa", title: "Il Grafo della Conoscenza", run: () => go("/graph") },
       { key: "time", group: "Vai a", icon: <CalendarClock className="size-4" />, text: "Cronologia timeline", title: "Cronologia", run: () => go("/timeline") },
       { key: "fav", group: "Vai a", icon: <Star className="size-4" />, text: "Preferiti", title: "Preferiti", run: () => go("/favorites") },
       ...ROOMS.filter((r) => r.key !== "archive" && r.key !== "workshop").map((r) => ({

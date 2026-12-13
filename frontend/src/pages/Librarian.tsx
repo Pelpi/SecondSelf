@@ -13,17 +13,20 @@ import { useApi } from "../lib/useApi";
 import { cn, formatDate } from "../lib/utils";
 import { useApproval } from "../components/Approval";
 import { Badge, Button, ErrorBox, Select, Spinner, Textarea } from "../components/ui";
+import { CallimacoPortrait, STATE_LABEL, TRUST, trustOf, type CallimacoState } from "../components/Callimaco";
+import { TOWERS, towerByKey } from "../lib/towers";
 
 const EXAMPLES = [
   "A quali progetti sto lavorando?",
   "Quali idee ho già esplorato?",
   "Cosa ho deciso sul progetto più recente?",
-  "Quali interessi ricorrono di più nella mia biblioteca?",
+  "Quali interessi ricorrono di più nel mio archivio?",
   "Ho già discusso qualcosa di simile in passato?",
   "Quali competenze ho sviluppato?",
 ];
 const SCOPES: Record<string, { label: string; filters: Record<string, unknown> }> = {
-  all: { label: "Tutta la biblioteca", filters: {} },
+  all: { label: "Tutto il castello", filters: {} },
+  ...Object.fromEntries(TOWERS.map((t) => [t.key, { label: t.name, filters: { towers: [t.key] } }])),
   conversations: { label: "Conversazioni importate", filters: { sections: ["14_AI_CONTEXT"] } },
   projects: { label: "Progetti e decisioni", filters: { types: ["project", "decision"] } },
   identity: { label: "Identità e preferenze", filters: { sections: ["01_IDENTITY", "09_PREFERENCES", "08_GOALS"] } },
@@ -42,7 +45,7 @@ export function LibrarianPage() {
   const { data: chats, reload: reloadChats } = useApi(ai.chats);
   const [chat, setChat] = useState<Chat | null>(null);
   const [input, setInput] = useState(params.get("q") ?? "");
-  const [scope, setScope] = useState("all");
+  const [scope, setScope] = useState(() => { const t = params.get("tower"); return t && t in SCOPES ? t : "all"; });
   const [override, setOverride] = useState<string>("");
   const [streaming, setStreaming] = useState<ChatMessage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,15 +120,24 @@ export function LibrarianPage() {
     }
   }, [chat, scope, ov, run, setParams, reloadChats]);
 
-  // ?q= from the search page "Chiedi alla biblioteca"
+  // ?q= from the search page or the castle ("Chiedi a Callimaco")
   const asked = useRef(false);
   useEffect(() => {
     const q = params.get("q");
     if (q && !asked.current && status?.chat) { asked.current = true; setParams({}, { replace: true }); send({ question: q }); }
+    else if (!q && params.get("tower") && !chatId) setParams({}, { replace: true });
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newChat = () => { setParams({}); setChat(null); setStreaming(null); setErr(null); setInput(""); };
   const noModel = status && !status.chat && !override;
+  const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant");
+  const calState: CallimacoState = err ? "error"
+    : streaming ? (streaming.content ? "answering" : "thinking")
+    : busy ? "searching"
+    : input.trim() ? "listening"
+    : lastAnswer?.grounded === false ? "uncertain"
+    : new Set((lastAnswer?.cited ?? []).map((n) => lastAnswer?.sources?.find((x) => x.n === n)?.doc_id)).size >= 2 ? "linking"
+    : "idle";
 
   return (
     <div className="grid h-[calc(100vh-3rem)] grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)_340px]">
@@ -150,9 +162,13 @@ export function LibrarianPage() {
       {/* conversation */}
       <section className="flex min-h-0 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-line px-6 py-3">
+          <CallimacoPortrait state={calState} size={44} />
           <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-[24px] leading-tight">{chat?.title || "Lo Scrittoio del Bibliotecario"}</h1>
-            {!messages.length && <p className="text-[12px] text-subtle">Il Bibliotecario risponde dai tuoi documenti e cita ogni fonte. Nulla viene salvato nella biblioteca senza il tuo consenso.</p>}
+            <h1 className="font-display truncate text-[24px] leading-tight">{chat?.title || "Callimaco"}</h1>
+            <p className="text-[12px] text-subtle" aria-live="polite">
+              <span className="font-medium text-muted">{STATE_LABEL[calState]}</span>
+              {!messages.length && " · Risponde solo dai tuoi documenti e mostra ogni fonte. Nulla entra nell'archivio senza il tuo consenso."}
+            </p>
           </div>
           <ModeBadge status={status} />
           {models.length > 0 && (
@@ -168,7 +184,7 @@ export function LibrarianPage() {
           <div className="mx-auto max-w-[46rem] px-6 py-8">
             {noModel && (
               <div className="parchment mb-8 rounded-[4px] border border-line p-6">
-                <h2 className="font-display text-[26px]">Il Bibliotecario non ha ancora un modello</h2>
+                <h2 className="font-display text-[26px]">Callimaco non ha ancora un modello</h2>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted">Aggiungi un provider (Claude, OpenAI, Gemini, un'API compatibile o Ollama per lavorare in locale) e scegli il modello per la conversazione.
                   Ricerca, Catalogo, Context Bridge e manutenzione funzionano anche senza.</p>
                 <Button className="mt-4" variant="primary" onClick={() => nav("/ai")}>Configura un modello</Button>
@@ -176,7 +192,7 @@ export function LibrarianPage() {
             )}
             {messages.length === 0 && !streaming && !noModel && (
               <div className="py-6">
-                <p className="font-display-italic text-[22px] text-muted">Cosa cerchi nella tua biblioteca?</p>
+                <p className="font-display-italic text-[22px] text-muted">Cosa cerchi nel castello?</p>
                 <div className="mt-5 flex flex-wrap gap-2">
                   {EXAMPLES.map((q) => <button key={q} onClick={() => send({ question: q })} disabled={busy}
                     className="cursor-pointer rounded-full border border-line px-3 py-1.5 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg">{q}</button>)}
@@ -193,7 +209,7 @@ export function LibrarianPage() {
                   onRegenerate={() => send({ regenerate: true })} onFollow={(q) => send({ question: q })} busy={busy} />
               ))}
               {streaming && <Answer m={streaming} streaming selected onSelect={() => {}} onCite={setActiveCite} last={false} onRegenerate={() => {}} onFollow={() => {}} busy />}
-              {busy && !streaming && <p className="flex items-center gap-2 text-[13px] text-subtle"><Spinner /> Il Bibliotecario consulta gli scaffali…</p>}
+              {busy && !streaming && <p className="flex items-center gap-2 text-[13px] text-subtle"><Spinner /> Callimaco cerca nell'archivio…</p>}
               {err && <ErrorBox message={err} />}
             </div>
             <div ref={bottom} />
@@ -203,7 +219,7 @@ export function LibrarianPage() {
         <form className="border-t border-line px-6 py-4" onSubmit={(e) => { e.preventDefault(); send({ question: input }); }}>
           <div className="mx-auto max-w-[46rem]">
             <div className="relative">
-              <Textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2} placeholder="Chiedi al Bibliotecario…" aria-label="Domanda"
+              <Textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2} placeholder="Chiedi a Callimaco…" aria-label="Domanda"
                 className="font-read min-h-[60px] resize-none pr-14 text-[17px]"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send({ question: input }); } }} />
               {busy
@@ -266,7 +282,7 @@ function Answer({ m, streaming, selected, onSelect, onCite, last, onRegenerate, 
     <motion.article initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} onClick={onSelect}
       className={cn("rounded-[6px] border-l-2 pl-5 transition-colors", selected ? "border-accent/60" : "border-transparent")}>
       {m.grounded === false && (
-        <p className="mb-3 rounded-[5px] bg-warn/10 px-3 py-2 text-[12.5px] text-warn">Nessuna fonte pertinente trovata nella biblioteca: la risposta non si basa sui tuoi documenti.</p>
+        <p className="mb-3 rounded-[5px] bg-warn/10 px-3 py-2 text-[12.5px] text-warn">Callimaco non ha trovato fonti pertinenti nell'archivio: la risposta non si basa sui tuoi documenti, trattala come incerta.</p>
       )}
       <div className="prose prose-answer font-read text-[17px] leading-[1.65]">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
@@ -310,6 +326,9 @@ function SourcePanel({ msg, active, onPick }: { msg: ChatMessage | null; active:
     <div className="p-5">
       <h2 className="font-display text-[22px]">Le fonti</h2>
       <p className="mt-1 text-[12px] leading-relaxed text-subtle">I passaggi consegnati al modello per questa risposta, con il motivo per cui sono stati scelti.</p>
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-subtle" aria-label="Affidabilità delle fonti">
+        {TRUST.map((t) => <li key={t.key} title={t.help} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: t.tone }} />{t.label}</li>)}
+      </ul>
       {!msg && <p className="mt-6 text-[13px] text-subtle">Fai una domanda: qui vedrai da quali documenti nasce la risposta.</p>}
       {msg && sources.length === 0 && <p className="mt-6 text-[13px] text-subtle">Nessun documento pertinente trovato.</p>}
       {!!msg?.withheld && <p className="mt-3 text-[12px] text-warn">{msg.withheld} passaggi privati o oltre il limite non sono stati inviati.</p>}
@@ -327,7 +346,11 @@ function SourcePanel({ msg, active, onPick }: { msg: ChatMessage | null; active:
                   <Link to={docUrl(s.doc_id)} onClick={(e) => e.stopPropagation()} className="font-display min-w-0 flex-1 truncate text-[16px] hover:underline">{s.title}</Link>
                   <BookOpen className="size-3 text-subtle" />
                 </div>
-                <p className="mt-0.5 text-[11px] text-subtle">{label.type(s.type ?? "note")}{s.heading ? ` · ${s.heading}` : ""}{s.confidence ? ` · ${label.confidence(s.confidence)}` : ""}</p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-subtle">
+                  <span className="flex items-center gap-1 font-medium" style={{ color: trustOf(s).tone }} title={trustOf(s).help}><span className="size-1.5 rounded-full" style={{ background: trustOf(s).tone }} />{trustOf(s).label}</span>
+                  {towerByKey(s.tower) && <span className="flex items-center gap-1"><span className="size-1.5 rounded-full" style={{ background: towerByKey(s.tower)!.hue }} />{towerByKey(s.tower)!.short}</span>}
+                  <span>{label.type(s.type ?? "note")}{s.heading ? ` · ${s.heading}` : ""}</span>
+                </p>
                 <p className={cn("font-read mt-2 text-[13.5px] leading-relaxed text-muted", active === s.n ? "" : "line-clamp-4")}>{s.text}</p>
                 <p className="mt-2 text-[11px] text-subtle">Perché: {s.reasons.join("; ") || "pertinente"}{cited ? " · citata nella risposta" : msg?.cited ? " · non citata" : ""}</p>
               </motion.div>

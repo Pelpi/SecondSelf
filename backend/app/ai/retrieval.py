@@ -34,7 +34,7 @@ MAX_PER_DOC = 3
 MIN_SIM = {"builtin": 0.16, "provider": 0.30}
 
 DOC_FIELDS = ("path, id, title, type, section, category, status, confidence, source, created, updated, "
-              "event_date, tags, archived, hash, body, frontmatter")
+              "event_date, tags, archived, hash, body, frontmatter, tower")
 
 
 def keyword_query(q: str) -> Optional[str]:
@@ -167,6 +167,8 @@ class Retriever:
             if f.get("types") and d.get("type") not in f["types"]:
                 continue
             if f.get("sections") and d.get("section") not in f["sections"]:
+                continue
+            if f.get("towers") and d.get("tower") not in f["towers"]:
                 continue
             if f.get("category") and (d.get("category") or "").lower() != f["category"].lower():
                 continue
@@ -312,7 +314,7 @@ class Retriever:
                 "text": row["text"], "start_line": row["start_line"], "end_line": row["end_line"],
                 "confidence": d.get("confidence"), "created": d.get("created"), "event_date": d.get("event_date"),
                 "source": d.get("source"), "tags": d.get("tags") or [], "frontmatter": d.get("frontmatter") or {},
-                "score": round(score * 1000, 2), "similarity": round(sims[cid], 3) if cid in sims else None,
+                "tower": d.get("tower"), "score": round(score * 1000, 2), "similarity": round(sims[cid], 3) if cid in sims else None,
                 "reasons": reasons.get(cid, []),
             })
             if len(out) >= k:

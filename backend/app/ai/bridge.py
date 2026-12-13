@@ -39,17 +39,17 @@ PRESETS = {
 }
 
 INTRO = {
-    "claude": ("Di seguito trovi il contesto personale che ho preparato con SECOND SELF, la mia biblioteca personale. "
+    "claude": ("Di seguito trovi il contesto personale che ho preparato con SELF CASTLE, il mio archivio personale. "
                "È racchiuso in tag XML. Usalo per rispondere tenendo conto di chi sono e del lavoro in corso. "
                "Ogni elemento indica il livello di certezza: tratta come fatti solo quelli \"confermato\"; "
                "il resto va considerato con cautela. Se qualcosa non è nel contesto, chiedimelo invece di supporlo."),
-    "chatgpt": ("Contesto personale preparato con SECOND SELF (la mia biblioteca personale). Usalo per questa "
+    "chatgpt": ("Contesto personale preparato con SELF CASTLE (il mio archivio personale). Usalo per questa "
                 "conversazione. Ogni voce riporta la certezza: \"confermato\" sono fatti verificati da me; "
                 "\"estratto\", \"da verificare\" e \"interpretazione AI\" vanno usati con cautela. Se un'informazione "
                 "manca, chiedimela invece di inventarla."),
-    "gemini": ("Ecco il mio contesto personale (da SECOND SELF). Leggilo prima di rispondere. Le etichette di "
+    "gemini": ("Ecco il mio contesto personale (da SELF CASTLE). Leggilo prima di rispondere. Le etichette di "
                "certezza indicano cosa è un fatto confermato e cosa no. Non dedurre dettagli personali che non sono qui."),
-    "generic": ("Contesto personale esportato da SECOND SELF. Le voci riportano tipo, certezza e documento di origine. "
+    "generic": ("Contesto personale esportato da SELF CASTLE. Le voci riportano tipo, certezza e documento di origine. "
                 "Considera come fatti solo le voci confermate."),
 }
 
@@ -210,7 +210,7 @@ class ContextBridge:
     def render(self, chosen: list[dict], preset: str, goal: str, fmt: str) -> str:
         if fmt == "json":
             return json.dumps({
-                "generated_by": "SECOND SELF — Context Bridge", "instructions": INTRO[preset], "goal": goal or None,
+                "generated_by": "SELF CASTLE — Context Bridge", "instructions": INTRO[preset], "goal": goal or None,
                 "confidence_levels": CONF_LABEL,
                 "sections": {SECTIONS[s]: [{k: c.get(k) for k in ("title", "type", "confidence", "date", "text", "doc_id")}
                                            for c in chosen if c["section"] == s] for s in SECTIONS
@@ -239,7 +239,7 @@ class ContextBridge:
                 parts.append("")
             return "\n".join(parts)
         title = {"chatgpt": "# Il mio contesto personale", "gemini": "# Contesto personale",
-                 "generic": "# Contesto personale (SECOND SELF)", "claude": "# Contesto personale"}[preset]
+                 "generic": "# Contesto personale (SELF CASTLE)", "claude": "# Contesto personale"}[preset]
         parts = [title, "", INTRO[preset], ""]
         if goal:
             parts += ["## Obiettivo di questa conversazione", "", goal, ""]

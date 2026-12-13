@@ -11,7 +11,7 @@ import { roomOf, shelfMark } from "../lib/rooms";
 import { markOpening } from "../lib/transition";
 import { TypeIcon } from "../lib/types";
 import { cn, daysUntil, formatDate } from "../lib/utils";
-import { ConfidenceBadge, PriorityBadge, ProgressBar, StatusBadge } from "./ui";
+import { ConfidenceBadge, PriorityBadge, ProgressBar, StatusBadge, TowerDot } from "./ui";
 
 const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const readingMinutes = (words: number) => Math.max(1, Math.round(words / 220));
@@ -50,6 +50,7 @@ function Shell({ doc, children, className, footer = true }: { doc: DocSummary; c
 function Flags({ doc }: { doc: DocSummary }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+      <TowerDot tower={doc.tower} />
       {!!doc.favorite && <Star className="size-3.5 fill-accent text-accent" aria-label="Preferito" />}
       {!!doc.archived && <Archive className="size-3.5 text-subtle" aria-label="Archiviato" />}
     </span>

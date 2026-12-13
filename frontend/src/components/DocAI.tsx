@@ -34,7 +34,7 @@ export function DocAI({ doc }: { doc: Doc }) {
 
   return (
     <section className="border-b border-line pb-5 last:border-0">
-      <h3 className="mb-2 font-display text-[19px] leading-none text-fg">Il Bibliotecario</h3>
+      <h3 className="mb-2 font-display text-[19px] leading-none text-fg">Callimaco</h3>
       <div className="-mx-2 space-y-px">
         {action("ask", MessageCircleQuestion, "Fai una domanda su questo documento", () => nav(`/assistant?q=${encodeURIComponent(`Cosa dice «${doc.title}»?`)}`))}
         {action("sum", FileText, "Riassumi", () => op("sum", `Sintesi di «${doc.title}»`, "summary", (a) => ai.summarize("document", doc.id, false, a)))}
@@ -46,7 +46,7 @@ export function DocAI({ doc }: { doc: Doc }) {
         {action("rel", Link2, "Cerca collegamenti", () => go("rel", async () => {
           const r = await ai.suggestRelations(doc.id);
           setNote({ text: r.created.length ? `${r.created.length} collegamenti proposti.` : "Nessun nuovo collegamento trovato.", to: r.created.length ? "/maintenance?tab=relations" : undefined });
-        }), "Confronto locale con il resto della biblioteca")}
+        }), "Confronto locale con il resto dell'archivio")}
         {action("org", Tags, "Proponi catalogazione", () => go("org", async () => {
           const r = await run((a) => ai.organize(doc.id, a));
           if (r) setNote(r.candidate ? { text: "Catalogazione proposta.", to: "/maintenance?tab=organize" } : { text: r.message ?? "Nessuna modifica proposta." });

@@ -8,17 +8,24 @@
 1. Scarica o clona la cartella `second-self` dove preferisci (es. `C:\Programmi-Personali\second-self`).
 2. Doppio clic su **`start.bat`**.
    - Il primo avvio richiede qualche minuto: crea l'ambiente Python e compila l'interfaccia.
-   - Poi si apre il browser su <http://127.0.0.1:8765>.
-3. Per fermare l'app chiudi la finestra nera del terminale.
+   - Poi si apre la **finestra di SELF CASTLE**: con `pywebview` installato
+     (`backend\.venv\Scripts\pip install pywebview`, facoltativo) è una finestra nativa;
+     altrimenti una finestra "app" di Edge o Chrome; in mancanza di entrambi, il browser.
+   - Se l'app è già aperta, un secondo avvio riapre solo la finestra.
+   - Se in *Impostazioni AI* è configurato Ollama locale e non è in esecuzione, viene avviato
+     (`ollama serve`) e fermato alla chiusura. Con `start.bat` nessun modello viene scaricato o cambiato.
+3. Per chiudere: chiudi la finestra dell'app (o Ctrl+C nel terminale): il server si ferma in modo
+   ordinato. `start.bat browser` usa una scheda del browser invece della finestra.
 
 Dopo aver aggiornato il codice: `start.bat update` (reinstalla e ricompila).
 
 Linux/macOS: `./start.sh` (e `./start.sh update`).
 
 ## Collegamento sul desktop (Windows)
-1. Tasto destro su `start.bat` → *Mostra altre opzioni* → *Crea collegamento*.
-2. Sposta il collegamento sul desktop e rinominalo "SECOND SELF".
-3. (Facoltativo) Tasto destro → *Proprietà* → *Esegui: Ridotto a icona*, così il terminale non resta in primo piano.
+Tasto destro su `desktop\crea-collegamento.ps1` → *Esegui con PowerShell*: crea **SELF CASTLE**
+sul desktop con l'icona del castello (`desktop\self-castle.ico`), avviato a terminale ridotto.
+In alternativa, a mano: tasto destro su `start.bat` → *Crea collegamento*, poi *Proprietà* →
+*Cambia icona* → `desktop\self-castle.ico`.
 
 ## Dove stanno i dati
 - **Vault** (la tua conoscenza): `C:\Users\<te>\SECOND-SELF` — file Markdown leggibili con qualsiasi editor (anche Obsidian).
@@ -36,11 +43,21 @@ Nota per chi aggiorna dalla Fase 1: i file di sistema già presenti nella vault 
 era stato modificato.
 
 ## Importare file
-Pagina *Importa* (o trascina i file): `.md .txt .pdf .docx .json .csv`, fino a 50 MB ciascuno.
+*La Camera d'Ingresso* (o trascina file e cartelle sul castello o su una torre): Markdown, testo,
+PDF, Word, Excel (.xlsx), JSON, JSONL, CSV, HTML, SVG, immagini, audio, video, codice sorgente e
+archivi ZIP (nessuno ZIP annidato, al massimo 2000 file e 1 GB). Fino a 50 MB per i documenti,
+300 MB per audio e video. Nelle cartelle si saltano `.git`, `node_modules` e simili.
+- **OCR delle immagini** (facoltativo): installa Tesseract (<https://github.com/UB-Mannheim/tesseract/wiki>,
+  con la lingua italiana) e poi `backend\.venv\Scripts\pip install pytesseract pillow`. Senza, delle
+  immagini si conservano l'originale e i dati tecnici.
+- **Audio e video**: si conservano l'originale e i dati (per i WAV anche la durata); la trascrizione
+  automatica non è disponibile.
 Prima vedi l'anteprima e correggi titolo, tipo, cartella, tag e certezza; solo alla conferma i
 documenti vengono scritti nella vault. L'originale (se scegli di conservarlo) va in `99_ASSETS/`
 ed è collegato dal documento. I file già importati vengono riconosciuti dall'impronta.
-Tutto avviene offline; i PDF scansionati (solo immagini) non hanno testo estraibile: niente OCR.
+Tutto avviene offline; i PDF scansionati (solo immagini) non hanno testo estraibile.
+I file analizzati ma non ancora confermati restano in attesa anche dopo un riavvio: la Camera
+d'Ingresso propone di riprenderli.
 
 ## Collegare un modello AI (facoltativo)
 Tutto funziona anche senza. Per conversare con il Bibliotecario apri **Modelli e privacy AI** (`/ai`):

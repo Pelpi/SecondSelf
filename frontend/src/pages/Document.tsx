@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, docUrl, type Doc, type DocSummary } from "../lib/api";
 import { label, t } from "../lib/i18n";
+import { ORIGIN_LABEL, TOWERS, towerByKey } from "../lib/towers";
 import { useMeta } from "../lib/meta";
 import { useCrumbs, useShell } from "../lib/shell";
 import { roomOf, shelfMark } from "../lib/rooms";
@@ -339,7 +340,7 @@ export function DocumentPage() {
   const setField = (k: string, v: string) => (v ? patch({ [k]: v }) : patch({}, [k]));
   const setEditing = (v: boolean) => { const p = new URLSearchParams(params); v ? p.set("edit", "1") : p.delete("edit"); setParams(p, { replace: true }); };
 
-  if (error) return <div className="mx-auto max-w-3xl space-y-3 px-8 py-10"><ErrorBox message={error} /><Button onClick={() => nav("/library")}>Vai alla libreria</Button></div>;
+  if (error) return <div className="mx-auto max-w-3xl space-y-3 px-8 py-10"><ErrorBox message={error} /><Button onClick={() => nav("/library")}>Vai all'archivio</Button></div>;
 
   // Before the document arrives, the card that was clicked (peek) already gives the header.
   if (!doc) {
@@ -508,6 +509,14 @@ export function DocumentPage() {
           <MetaRow k="Certezza">
             <Select className={inlineSelect} value={doc.confidence ?? "confirmed"} onChange={(e) => patch({ confidence: e.target.value })}>
               {meta.confidences.map((x) => <option key={x} value={x}>{label.confidence(x)}</option>)}
+            </Select>
+          </MetaRow>
+          <MetaRow k="Torre">
+            <Select className={inlineSelect} value={doc.tower_origin === "explicit" ? doc.tower ?? "" : ""} aria-label="Torre"
+              title={doc.tower ? `${towerByKey(doc.tower)?.name}: ${doc.tower_origin ? ORIGIN_LABEL[doc.tower_origin] : ""}` : undefined}
+              onChange={(e) => setField("tower", e.target.value)}>
+              <option value="">{doc.tower && doc.tower_origin !== "explicit" ? `${towerByKey(doc.tower)?.short} (${doc.tower_origin ? ORIGIN_LABEL[doc.tower_origin] : "automatica"})` : "Automatica"}</option>
+              {TOWERS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
             </Select>
           </MetaRow>
           <MetaRow k="Categoria">

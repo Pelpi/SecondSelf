@@ -1,4 +1,4 @@
-// Typed client for the local SECOND SELF backend.
+// Typed client for the local SELF CASTLE backend.
 
 export type Confidence = "confirmed" | "extracted" | "inferred" | "unverified" | "outdated";
 
@@ -11,7 +11,18 @@ export interface DocSummary {
   tasks_total: number | null; tasks_done: number | null; progress: number | null;
   section: string; tags: string[]; excerpt: string; word_count: number; mtime_ns: number;
   parse_error: string | null;
+  tower: TowerKey | null; tower_origin: TowerOrigin | null;
 }
+
+export type TowerKey = "cultura" | "lavoro" | "creativita" | "personale";
+export type TowerOrigin = "explicit" | "section" | "keywords" | "type" | "default";
+export interface TowerInfo { key: TowerKey; label: string; short: string; description: string; private: boolean }
+export interface TowerCount extends TowerInfo { n: number; last: string | null }
+export interface TowerPage extends TowerInfo {
+  total: number; recent: DocSummary[]; favorites: DocSummary[]; projects: DocSummary[];
+  facets: LibraryPage["facets"]; origins: { key: TowerOrigin; n: number }[];
+}
+export interface TowerSuggestion { tower: TowerKey; origin: string; reason: string }
 
 export interface Link { target: string; rel: string; origin: string; doc: DocSummary | null }
 export interface Backlink { path: string; id: string; title: string; type: string | null; section: string; archived: number; rel: string }
@@ -49,7 +60,7 @@ export interface Meta {
 export interface Facet { key: string | null; n: number }
 export interface LibraryPage {
   items: DocSummary[]; total: number; offset: number;
-  facets: { types: Facet[]; categories: Facet[]; tags: Facet[]; confidences: Facet[] };
+  facets: { types: Facet[]; categories: Facet[]; tags: Facet[]; confidences: Facet[]; towers?: Facet[] };
   counts: { all: number; favorites: number; archived: number };
 }
 
@@ -64,23 +75,29 @@ export interface Dashboard {
   continue: (DocSummary & { opened_at: number })[];
   favorites: DocSummary[]; active_projects: DocSummary[]; projects_to_review: DocSummary[];
   recent_modified: DocSummary[]; recent_created: DocSummary[]; inbox: DocSummary[];
-  activity: Activity[]; is_empty: boolean;
+  activity: Activity[]; is_empty: boolean; towers: TowerCount[];
+  recent_imports: DocSummary[]; pending_imports: number;
 }
 
 export interface GraphData {
-  nodes: { id: string; title: string; type: string | null; section: string; status: string | null; archived: number; favorite: number; category: string | null }[];
+  nodes: { id: string; title: string; type: string | null; section: string; status: string | null; archived: number; favorite: number; category: string | null; tower: TowerKey | null }[];
   edges: { source: string; target: string; rel: string }[];
 }
 
 export interface ImportPreview {
   ok: boolean; error?: string; token: string; filename: string; kind: string; size: number; hash: string;
   title: string; warnings: string[]; suggested_type: string; suggested_section: string;
-  preview: string; chars: number; keep_attachment_default: boolean;
+  preview: string; chars: number; keep_attachment_default: boolean; keep_attachment_required?: boolean;
   duplicate_of: { id: string; title: string } | null;
+  origin_path?: string | null; info?: Record<string, unknown>; suggested_tower?: TowerSuggestion; staged_at?: number;
+}
+export interface ImportClassification {
+  tower: TowerKey | null; type: string | null; category: string | null; tags: string[]; reason: string;
+  provider: string; model: string; external: boolean;
 }
 export interface ImportItem {
   token: string; title: string; type: string; section: string; category?: string | null; tags: string[];
-  confidence: Confidence; keep_attachment: boolean; allow_duplicate: boolean;
+  confidence: Confidence; keep_attachment: boolean; allow_duplicate: boolean; tower?: TowerKey | null;
 }
 export interface ImportResult { status: "imported" | "duplicate" | "error"; doc?: { id: string; title: string; path?: string }; error?: string; token?: string }
 
@@ -121,10 +138,11 @@ const enc = encodeURIComponent;
 export interface LibraryQuery {
   type?: string; tag?: string; category?: string; section?: string; favorite?: boolean;
   archived?: "exclude" | "only" | "include"; date_field?: "updated" | "created"; date_from?: string; date_to?: string;
-  sort?: string; limit?: number; offset?: number; confidence?: string;
+  sort?: string; limit?: number; offset?: number; confidence?: string; tower?: string;
 }
 export interface SearchQuery {
   type?: string; category?: string; tag?: string; date_from?: string; date_to?: string; archived?: string; limit?: number;
+  tower?: string;
 }
 
 export const api = {
@@ -164,9 +182,14 @@ export const api = {
   activity: (limit = 50) => req<Activity[]>("GET", `/api/activity${qs({ limit })}`),
   importPreview: (files: File[]) => {
     const fd = new FormData();
-    files.forEach((f) => fd.append("files", f, f.name));
+    // a folder (or a dropped directory) keeps its relative path, so the origin is recorded
+    files.forEach((f) => fd.append("files", f, (f as File & { relPath?: string }).relPath || f.webkitRelativePath || f.name));
     return req<ImportPreview[]>("POST", "/api/import/preview", fd);
   },
+  importPending: () => req<ImportPreview[]>("GET", "/api/import/pending"),
+  importFormats: () => req<{ kinds: Record<string, string[]>; archives: string[]; accept: string[]; ocr: boolean }>("GET", "/api/import/formats"),
+  towers: () => req<TowerCount[]>("GET", "/api/towers"),
+  tower: (key: string, limit = 12) => req<TowerPage>("GET", `/api/towers/${enc(key)}${qs({ limit })}`),
   importCommit: (items: ImportItem[]) => req<ImportResult[]>("POST", "/api/import/commit", { items }),
   importDiscard: (token: string) => req<unknown>("DELETE", `/api/import/${enc(token)}`),
   onboarding: () => req<OnboardingCandidate[]>("GET", "/api/onboarding"),

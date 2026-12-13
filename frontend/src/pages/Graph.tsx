@@ -5,7 +5,9 @@ import {
   type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowLeft, ArrowRight, Box, ExternalLink, Network, Waypoints, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, ExternalLink, Network, Sparkles, Waypoints, X } from "lucide-react";
+import { ai, type Candidate, type RelationCandidate } from "../lib/ai";
+import { TOWERS, towerByKey } from "../lib/towers";
 import { api, docUrl, type GraphData } from "../lib/api";
 import { label } from "../lib/i18n";
 import { TypeIcon, typeStyle } from "../lib/types";
@@ -19,7 +21,9 @@ const Graph3D = lazy(() => import("../three/Graph3D"));
 type Mode = "2d" | "3d";
 
 type GNode = GraphData["nodes"][number];
-type NodeData = { doc: GNode; degree: number; dim: boolean; focus: boolean };
+type NodeData = { doc: GNode; degree: number; dim: boolean; focus: boolean; byTower: boolean };
+type ColorBy = "type" | "tower";
+const towerHue = (t: string | null) => towerByKey(t)?.hue ?? "var(--subtle)";
 
 /** Small deterministic force layout: good enough for a personal graph (hundreds of nodes). */
 function layout(nodes: GNode[], edges: GraphData["edges"]): Map<string, { x: number; y: number }> {
@@ -65,14 +69,14 @@ function layout(nodes: GNode[], edges: GraphData["edges"]): Map<string, { x: num
 }
 
 function DocNode({ data, selected }: NodeProps<Node<NodeData>>) {
-  const { doc, degree, dim, focus } = data;
-  const hue = typeStyle(doc.type).hue;
+  const { doc, degree, dim, focus, byTower } = data;
+  const hue = byTower ? towerHue(doc.tower) : typeStyle(doc.type).hue;
   return (
     <div className={cn("flex max-w-56 items-center gap-1.5 rounded-full border bg-surface py-1 pl-1 pr-3 shadow-sm transition-opacity",
       dim ? "opacity-20" : "opacity-100", doc.archived && "border-dashed")}
       style={{ borderColor: selected || focus ? hue : "var(--border-strong)", boxShadow: selected ? `0 0 0 3px color-mix(in srgb, ${hue} 25%, transparent)` : undefined }}>
       <Handle type="target" position={Position.Top} className="!opacity-0 !pointer-events-none" />
-      <TypeIcon type={doc.type} size="sm" className="rounded-full" />
+      {byTower ? <span className="ml-1 size-3 shrink-0 rounded-full" style={{ background: hue }} title={towerByKey(doc.tower)?.name} /> : <TypeIcon type={doc.type} size="sm" className="rounded-full" />}
       <span className={cn("truncate text-[12px]", degree > 3 && "font-medium")}>{doc.title}</span>
       <Handle type="source" position={Position.Bottom} className="!opacity-0 !pointer-events-none" />
     </div>
@@ -80,13 +84,17 @@ function DocNode({ data, selected }: NodeProps<Node<NodeData>>) {
 }
 const nodeTypes = { doc: DocNode };
 
-function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
+function GraphCanvas({ data, mode, suggested }: { data: GraphData; mode: Mode; suggested: Candidate<RelationCandidate>[] }) {
   const nav = useNavigate();
   const { fitView, setCenter, getNode } = useReactFlow();
   const [selected, setSelected] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [orphans, setOrphans] = useState(true);
   const [q, setQ] = useState("");
+  const [colorBy, setColorBy] = useState<ColorBy>(() => (localStorage.getItem("ss-graph-color") as ColorBy) ?? "tower");
+  const [showAI, setShowAI] = useState(true);
+  useEffect(() => { localStorage.setItem("ss-graph-color", colorBy); }, [colorBy]);
+  const byTower = colorBy === "tower";
 
   const degree = useMemo(() => {
     const m = new Map<string, number>();
@@ -96,6 +104,10 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
   const visibleNodes = useMemo(() => data.nodes.filter((n) => !hidden.has(n.type ?? "") && (orphans || degree.get(n.id))), [data, hidden, orphans, degree]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map((n) => n.id)), [visibleNodes]);
   const visibleEdges = useMemo(() => data.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target)), [data, visibleIds]);
+  // relations proposed by the AI and not yet reviewed: drawn apart, never counted as recorded links
+  const aiEdges = useMemo(() => (showAI ? suggested : []).filter((c) => visibleIds.has(c.data.source) && visibleIds.has(c.data.target)), [showAI, suggested, visibleIds]);
+  const towerOf = useMemo(() => new Map(data.nodes.map((n) => [n.id, n.tower])), [data]);
+  const crossTower = useMemo(() => visibleEdges.filter((e) => towerOf.get(e.source) && towerOf.get(e.target) && towerOf.get(e.source) !== towerOf.get(e.target)).length, [visibleEdges, towerOf]);
   const positions = useMemo(() => layout(visibleNodes, visibleEdges), [visibleNodes, visibleEdges]);
   const neighbors = useMemo(() => {
     if (!selected) return null;
@@ -109,7 +121,7 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
     id: d.id, type: "doc", position: positions.get(d.id) ?? { x: 0, y: 0 }, selected: d.id === selected,
     // nodes are rebuilt every render (controlled, no onNodesChange): an initial size lets the minimap draw them
     initialWidth: 150, initialHeight: 26,
-    data: { doc: d, degree: degree.get(d.id) ?? 0, dim: neighbors ? !neighbors.has(d.id) : !!match && !d.title.toLowerCase().includes(match), focus: !!match && d.title.toLowerCase().includes(match) },
+    data: { byTower, doc: d, degree: degree.get(d.id) ?? 0, dim: neighbors ? !neighbors.has(d.id) : !!match && !d.title.toLowerCase().includes(match), focus: !!match && d.title.toLowerCase().includes(match) },
   }));
   const edges: Edge[] = visibleEdges.map((e) => {
     const on = neighbors ? neighbors.has(e.source) && neighbors.has(e.target) && (e.source === selected || e.target === selected) : true;
@@ -122,6 +134,15 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
       markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: "var(--border-strong)" },
     };
   });
+
+  for (const c of aiEdges) {
+    const on = neighbors ? c.data.source === selected || c.data.target === selected : true;
+    edges.push({
+      id: `ai:${c.id}`, source: c.data.source, target: c.data.target, label: on && neighbors ? `suggerita: ${label.rel(c.data.relation)}` : undefined,
+      style: { stroke: "var(--tower-personale)", strokeWidth: 1.2, strokeDasharray: "2 5", opacity: on ? 0.9 : 0.12 },
+      labelStyle: { fontSize: 10, fill: "var(--tower-personale)" }, labelBgStyle: { fill: "var(--surface)" },
+    });
+  }
 
   useEffect(() => {
     if (mode !== "2d") return;
@@ -139,10 +160,10 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
     const cache = new Map<string, string>();
     return (type: string | null) => {
       const k = type ?? "";
-      if (!cache.has(k)) cache.set(k, cssColor(typeStyle(type).hue));
+      if (!cache.has(k)) cache.set(k, cssColor(byTower ? towerHue(type) : typeStyle(type).hue));
       return cache.get(k)!;
     };
-  }, []);
+  }, [byTower]);
 
   const types = [...new Set(data.nodes.map((n) => n.type ?? ""))].sort();
   const sel = selected ? data.nodes.find((n) => n.id === selected) : null;
@@ -154,7 +175,7 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
       {mode === "3d" ? (
         <Suspense fallback={<div className="grid h-full place-items-center"><Loading label="Preparo lo spazio" /></div>}>
           <Graph3D nodes={visibleNodes} edges={visibleEdges} degree={degree} selected={selected} neighbours={neighbors} match={match}
-            onSelect={setSelected} onOpen={(id) => nav(docUrl(id))} />
+            onSelect={setSelected} onOpen={(id) => nav(docUrl(id))} byTower={byTower} />
         </Suspense>
       ) : (
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={0.1} maxZoom={2.5} fitView
@@ -164,7 +185,7 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
         onPaneClick={() => setSelected(null)}>
         <Background gap={24} size={1} color="var(--border)" />
         <Controls showInteractive={false} className="!shadow-none [&>button]:!border-line [&>button]:!bg-surface [&>button]:!fill-[var(--muted)]" />
-        <MiniMap pannable zoomable nodeColor={(n) => minimapColor((n.data as NodeData).doc.type)} maskColor="rgba(120,110,95,0.18)" style={{ background: "var(--surface)", border: "1px solid var(--border)" }} />
+        <MiniMap pannable zoomable nodeColor={(n) => minimapColor(byTower ? (n.data as NodeData).doc.tower : (n.data as NodeData).doc.type)} maskColor="rgba(120,110,95,0.18)" style={{ background: "var(--surface)", border: "1px solid var(--border)" }} />
       </ReactFlow>
       )}
 
@@ -179,8 +200,24 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
             </button>
           ))}
         </div>
+        <Segmented value={colorBy} onChange={setColorBy} className="w-full" options={[{ value: "tower", label: "Colore per torre" }, { value: "type", label: "Per tipo" }]} />
+        {byTower && (
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {TOWERS.map((t) => <span key={t.key} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: t.hue }} />{t.short}</span>)}
+          </div>
+        )}
+        <div className="space-y-1 border-y border-line py-2">
+          <div className="flex items-center gap-2 text-muted"><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="var(--border-strong)" strokeWidth="1.5" /></svg> Registrata da te (metadati)</div>
+          <div className="flex items-center gap-2 text-muted"><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="var(--border-strong)" strokeWidth="1.5" strokeDasharray="4 3" /></svg> Citata nel testo con [[id]]</div>
+          <label className="flex items-center gap-2 text-muted cursor-pointer">
+            <input type="checkbox" checked={showAI} onChange={(e) => setShowAI(e.target.checked)} className="accent-[var(--accent)]" />
+            <svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="var(--tower-personale)" strokeWidth="1.5" strokeDasharray="2 4" /></svg>
+            Suggerita dall'AI, da verificare ({suggested.length})
+          </label>
+          {suggested.length > 0 && <Link to="/maintenance" className="flex items-center gap-1 pl-6 text-[11.5px] text-subtle hover:text-fg"><Sparkles className="size-3" /> Verifica i suggerimenti nel Restauro</Link>}
+        </div>
         <label className="flex items-center gap-2 text-muted cursor-pointer"><input type="checkbox" checked={orphans} onChange={(e) => setOrphans(e.target.checked)} className="accent-[var(--accent)]" /> Mostra documenti senza collegamenti</label>
-        <div className="text-subtle"><span className="tnum">{visibleNodes.length}</span> documenti, <span className="tnum">{visibleEdges.length}</span> collegamenti. Doppio clic per aprire.</div>
+        <div className="text-subtle"><span className="tnum">{visibleNodes.length}</span> documenti, <span className="tnum">{visibleEdges.length}</span> collegamenti{crossTower ? <>, <span className="tnum">{crossTower}</span> tra torri diverse</> : null}{aiEdges.length ? <>, <span className="tnum">{aiEdges.length}</span> suggeriti</> : null}. Doppio clic per aprire.</div>
         {mode === "3d" && <div className="border-t border-line pt-2 text-subtle">Le sale sono regioni sul pavimento, i progetti ottaedri bronzo, i documenti più collegati stanno su un pilastro col titolo visibile. Trascina per ruotare, rotella per avvicinarti.</div>}
       </div>
 
@@ -201,6 +238,23 @@ function GraphCanvas({ data, mode }: { data: GraphData; mode: Mode }) {
               </button>
             ))}
           </div>
+          {(() => {
+            const mine = suggested.filter((c) => c.data.source === sel.id || c.data.target === sel.id);
+            return mine.length > 0 && (
+              <div className="mt-3 border-t border-line pt-2">
+                <p className="mb-1 text-[11px] font-medium" style={{ color: "var(--tower-personale)" }}>Suggeriti dall'AI, non confermati</p>
+                {mine.map((c) => {
+                  const other = c.data.source === sel.id ? c.data.target : c.data.source;
+                  return (
+                    <button key={c.id} onClick={() => setSelected(other)} title={c.data.explanation} className="flex w-full items-center gap-1.5 text-left text-muted hover:text-accent cursor-pointer">
+                      <Sparkles className="size-3 shrink-0" /><span className="truncate">{title(other)}</span>
+                      <span className="ml-auto shrink-0 text-[10px] text-subtle">{label.rel(c.data.relation)}, {Math.round(c.data.confidence * 100)}%</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
           <Link to={docUrl(sel.id)} className="mt-3 inline-flex"><Button size="sm"><ExternalLink className="size-3" /> Apri documento</Button></Link>
         </div>
       )}
@@ -213,15 +267,19 @@ export function GraphPage() {
   const [archived, setArchived] = useState(false);
   const webgl = hasWebGL();
   const [mode, setMode] = useState<Mode>(() => (webgl && localStorage.getItem("ss-graph-mode") === "3d" ? "3d" : "2d"));
-  const load = useCallback(async () => setData(await api.graph(archived)), [archived]);
+  const [suggested, setSuggested] = useState<Candidate<RelationCandidate>[]>([]);
+  const load = useCallback(async () => {
+    setData(await api.graph(archived));
+    ai.relations().then((r) => setSuggested(r.candidates.filter((c) => c.status === "pending"))).catch(() => setSuggested([]));
+  }, [archived]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { localStorage.setItem("ss-graph-mode", mode); }, [mode]);
   useDataChanged(load);
 
   return (
     <div className="flex h-[calc(100vh-3rem)] min-h-[620px] flex-col px-8 pb-6 pt-8">
-      <PageHeader kicker="Grafo" title="La mappa dei collegamenti"
-        subtitle="Collegamenti dai metadati (related) e dai link [[id]] nel testo. Clic su un documento per evidenziarne i vicini."
+      <PageHeader kicker="Il castello" title="Il Grafo della Conoscenza"
+        subtitle="I collegamenti registrati da te (metadati e link [[id]]) sono linee piene o tratteggiate; quelli proposti dall'AI restano a puntini finché non li confermi. Clic su un documento per evidenziarne i vicini."
         actions={
           <div className="flex flex-wrap items-center gap-4">
             {webgl ? (
@@ -238,7 +296,7 @@ export function GraphPage() {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[8px] border border-line bg-surface">
           {data.edges.length === 0 && <div className="border-b border-line bg-accent-soft px-4 py-2 text-[12.5px] text-accent">Nessun collegamento ancora: apri un documento e usa “Collega” per creare relazioni.</div>}
-          <div className="relative min-h-0 flex-1"><div className="absolute inset-0"><ReactFlowProvider><GraphCanvas data={data} mode={mode} /></ReactFlowProvider></div></div>
+          <div className="relative min-h-0 flex-1"><div className="absolute inset-0"><ReactFlowProvider><GraphCanvas data={data} mode={mode} suggested={suggested} /></ReactFlowProvider></div></div>
         </div>
       )}
     </div>

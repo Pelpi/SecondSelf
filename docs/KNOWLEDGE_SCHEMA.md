@@ -79,6 +79,17 @@ Imported originals live in `99_ASSETS/<kind>/<year>/<hash8>-<filename>` and are 
 `attachments`. The document body ends with a `## Fonte` section linking the original with a
 relative path, so the link also works in Obsidian. `source` is `import:<filename>`.
 
+## Towers (SELF CASTLE)
+`tower` (optional): `cultura`, `lavoro`, `creativita` or `personale` (aliases like
+"Torre del Lavoro" are accepted). Towers are logical views computed by the index, never folders.
+When `tower` is absent the index derives it — vault section > words in category/tags/title > type
+— and records the reason (`tower_origin`: explicit, section, keywords, type, default). Only an
+explicit value is written to the file. Documents in the Personal tower are treated as private for
+external AI providers while "protect personal tower" is on (default).
+
+Imports also write `original_path` (the path inside the dropped folder or ZIP) and, for images,
+audio and video, `media` (kind, size, dimensions or duration when known).
+
 ## Identity aspects
 `who_i_am, background, education, professional_experience, interests, personality, values,
 ambitions, strengths, weaknesses, learning_preferences, aesthetic_preferences, thinking_style, philosophy`

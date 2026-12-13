@@ -1,23 +1,31 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+// THE CASTLE: the home of SELF CASTLE. A 3D castle (SVG without WebGL) made from real counts,
+// with the essentials around it: totals, active projects, latest imports, recent activity,
+// local AI and import status, a quick question to Callimaco and the global search.
+// Files dropped on the castle go to the Ingestion Chamber; dropped on a tower, that tower is
+// proposed as their category (the user still confirms each item before it is archived).
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { BookOpen, Feather, FileUp, History, Plus, Search, Sparkles, Star } from "lucide-react";
-import { api, docUrl, type DocSummary } from "../lib/api";
+import { ArrowUpRight, BookOpen, Bot, Cpu, Feather, FileUp, History, Lock, Plus, RotateCcw, Search, Sparkles, Star, Upload } from "lucide-react";
+import { api, docUrl, type DocSummary, type TowerKey } from "../lib/api";
+import { ai, type AIStatus } from "../lib/ai";
 import { label } from "../lib/i18n";
 import { useShell } from "../lib/shell";
-import { ROOMS, roomCounts, roomOf, type RoomKey } from "../lib/rooms";
+import { roomOf } from "../lib/rooms";
+import { TOWERS, towerByKey } from "../lib/towers";
 import { markOpening } from "../lib/transition";
 import { TypeIcon } from "../lib/types";
 import { useApi, useDataChanged } from "../lib/useApi";
 import { hasWebGL } from "../lib/webgl";
-import { relativeTime, stampAgo } from "../lib/utils";
+import { filesFromDrop, handOff, hasFiles } from "../lib/drop";
+import { cn, relativeTime, stampAgo } from "../lib/utils";
 import { QuickCapture } from "../components/QuickCapture";
-import { HallFallback } from "../components/HallFallback";
-import { Portico } from "../components/Sidebar";
+import { CastleFallback } from "../components/CastleFallback";
+import { CastleMark } from "../components/CastleMark";
 import { AnimatedNumber, Button, DocRow, Empty, Kbd, Loading, PriorityBadge, ProgressBar, Segmented, StatusBadge } from "../components/ui";
-import type { HallData } from "../three/GreatHall";
+import type { CastleData, CastleHandle } from "../three/Castle3D";
 
-const GreatHall = lazy(() => import("../three/GreatHall"));
+const Castle3D = lazy(() => import("../three/Castle3D"));
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -32,83 +40,146 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
 const MoreLink = ({ to, children }: { to: string; children: ReactNode }) =>
   <Link to={to} className="text-[12px] text-subtle transition-colors hover:text-accent">{children}</Link>;
 
+/** Where a drop over the castle lands: a tower, the keep, or the castle as a whole. */
+type Target = TowerKey | "keep" | null;
+
+function AIState({ s }: { s: AIStatus | null | "error" }) {
+  if (s === null) return <span className="text-subtle">verifico…</span>;
+  if (s === "error") return <span className="text-danger">stato non disponibile</span>;
+  if (!s.chat) return <span className="text-subtle">nessun modello configurato: l'archivio funziona senza AI</span>;
+  const prov = s.providers.find((p) => p.id === s.chat!.provider_id);
+  const bad = prov?.status === "error";
+  return (
+    <span className={bad ? "text-warn" : "text-muted"}>
+      {s.chat.local ? "Locale" : "Esterno"}: {s.chat.model}
+      {bad ? ", non raggiungibile all'ultima prova" : prov?.status === "ok" ? ", pronto" : ""}
+    </span>
+  );
+}
 
 export function Dashboard() {
   const { openNew, openSearch, openCapture } = useShell();
   const nav = useNavigate();
   const { data, reload } = useApi(api.dashboard);
+  const [aiStatus, setAiStatus] = useState<AIStatus | null | "error">(null);
   const [shelves, setShelves] = useState<Record<string, DocSummary[]>>({});
   const loadShelves = useCallback(async () => {
-    const rooms = ROOMS.filter((r) => r.types.length);
-    const res = await Promise.all(rooms.map((r) => api.library({ type: r.types.join(","), limit: 3, sort: "updated" }).catch(() => null)));
-    setShelves(Object.fromEntries(rooms.map((r, i) => [r.key, res[i]?.items ?? []])));
+    const res = await Promise.all(TOWERS.map((t) => api.tower(t.key, 3).catch(() => null)));
+    setShelves(Object.fromEntries(TOWERS.map((t, i) => [t.key, res[i]?.recent ?? []])));
   }, []);
-  useEffect(() => { loadShelves(); }, [loadShelves]);
+  useEffect(() => { loadShelves(); ai.status().then(setAiStatus).catch(() => setAiStatus("error")); }, [loadShelves]);
   useDataChanged(useCallback(() => { reload(); loadShelves(); }, [reload, loadShelves]));
   const [recentTab, setRecentTab] = useState<"modified" | "created">("modified");
   const webgl = useMemo(() => hasWebGL(), []);
+  const castle = useRef<CastleHandle>(null);
+  const [dragging, setDragging] = useState(false);
+  const [target, setTarget] = useState<Target>(null);
+  const [question, setQuestion] = useState("");
 
-  const counts = useMemo(() => roomCounts(data?.by_type ?? []), [data]);
-  const hall: HallData = useMemo(() => ({
-    rooms: ROOMS.filter((r) => r.key !== "archive").map((r) => ({ key: r.key, name: r.name, plain: r.plain, hue: r.hue, count: counts[r.key] })),
-    archive: counts.archive,
-  }), [counts]);
+  const castleData: CastleData = useMemo(() => ({
+    towers: (data?.towers ?? []).map((t) => ({ key: t.key, name: t.label, count: t.n, last: t.last })),
+    total: data?.metrics.documents ?? 0,
+  }), [data]);
 
-  if (!data) return <Loading label="Sto accendendo le luci…" />;
+  const openTower = useCallback((k: TowerKey | "keep") => nav(k === "keep" ? "/library" : `/tower/${k}`), [nav]);
+
+  // drag-and-drop onto the castle (3D picking, or the SVG element under the pointer)
+  const pick = (e: React.DragEvent): Target => {
+    if (castle.current) return castle.current.pick(e.clientX, e.clientY);
+    const el = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest("[data-tower]");
+    return (el?.getAttribute("data-tower") as Target) ?? null;
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+    setTarget(pick(e));
+  };
+  const onDrop = async (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const t = pick(e);
+    setDragging(false); setTarget(null);
+    const files = await filesFromDrop(e.dataTransfer);
+    if (!files.length) return;
+    handOff(files, t && t !== "keep" ? t : null);
+    nav("/import");
+  };
+
+  if (!data) return <Loading label="Sto aprendo le porte del castello…" />;
   const m = data.metrics;
   const hour = new Date().getHours();
   const greeting = hour < 5 ? "Buonanotte" : hour < 12 ? "Buongiorno" : hour < 18 ? "Buon pomeriggio" : "Buonasera";
   const last = data.continue[0];
   const totalTyped = data.by_type.reduce((a, b) => a + b.n, 0) || 1;
-  const openRoom = (k: RoomKey) => nav(ROOMS.find((r) => r.key === k)!.to);
   const recent = recentTab === "modified" ? data.recent_modified : data.recent_created;
-  // "added this week", from the newest-created list (8 items): "8+" when the list is entirely this week
-  const weekAgo = Date.now() - 7 * 86400e3;
-  const newThisWeek = data.recent_created.filter((d) => d.created && Date.parse(d.created) >= weekAgo).length;
-  const newLabel = `${newThisWeek}${newThisWeek && newThisWeek === data.recent_created.length && newThisWeek >= 8 ? "+" : ""}`;
+  const dropTower = target && target !== "keep" ? towerByKey(target) : null;
+  const ask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (question.trim()) nav(`/assistant?q=${encodeURIComponent(question.trim())}`);
+  };
 
   return (
     <div className="pb-20">
-      {/* ---------- The Atrio: the entrance hall ---------- */}
-      <section className="relative overflow-hidden border-b border-line">
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.6, ease }}
-          className="absolute inset-0 h-full lg:left-[18%]">
+      {/* ---------- THE CASTLE ---------- */}
+      <section className="relative h-[100svh] min-h-[620px] overflow-hidden" aria-labelledby="castle-title"
+        onDragOver={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDragging(false); setTarget(null); } }} onDrop={onDrop}>
+        <div className="absolute inset-0 bg-[radial-gradient(110%_90%_at_55%_45%,var(--surface),var(--bg)_75%)]" />
+        <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.4, ease }}
+          className="absolute inset-0">
           {webgl ? (
-            <Suspense fallback={<div className="absolute inset-0 lg:left-[22%]"><HallFallback data={hall} onOpen={openRoom} /></div>}>
-              <GreatHall data={hall} onOpen={openRoom} />
+            <Suspense fallback={<div className="absolute inset-0 px-6 pt-16"><CastleFallback data={castleData} onOpen={openTower} dropTarget={target} /></div>}>
+              <Castle3D ref={castle} data={castleData} onOpen={openTower} dropTarget={target} />
             </Suspense>
-          ) : <div className="absolute inset-0 px-6 pt-8 lg:left-[22%]"><HallFallback data={hall} onOpen={openRoom} /></div>}
+          ) : <div className="absolute inset-0 px-6 pt-16"><CastleFallback data={castleData} onOpen={openTower} dropTarget={target} /></div>}
         </motion.div>
-        {/* light from the left keeps the text legible over the hall */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-transparent lg:via-35% lg:to-62%" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-bg to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-bg/70 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-bg to-transparent" />
 
-        <div className="pointer-events-none relative mx-auto flex min-h-[620px] max-w-[1440px] flex-col justify-center px-6 py-14 md:px-10 lg:min-h-[680px]">
-          <div className="pointer-events-auto max-w-[36rem]">
+        {dragging && (
+          <div className="pointer-events-none absolute inset-3 z-20 flex items-end justify-center rounded-[10px] border-2 border-dashed border-accent/60 bg-accent-soft/40 pb-6">
+            <div className="rounded-[6px] border border-line bg-surface px-4 py-2 text-[13px] shadow-sm">
+              {dropTower ? <>Rilascia sulla <b style={{ color: dropTower.hue }}>{dropTower.name}</b>: sarà la torre proposta per questi file.</>
+                : <>Rilascia nel castello per portare i file alla Camera d'Ingresso. Puoi anche puntare una torre.</>}
+            </div>
+          </div>
+        )}
+
+        <div className="pointer-events-none relative mx-auto flex h-full max-w-[1600px] flex-col px-5 pb-8 pt-20 md:px-8">
+          <div className="pointer-events-auto w-full max-w-[27rem] rounded-[16px] border border-line/80 bg-surface/78 p-5 shadow-[0_18px_50px_-30px_rgb(var(--shadow)/0.8)] backdrop-blur-md">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }} className="flex items-center gap-3 text-subtle">
-              <Portico className="size-5 text-accent" />
-              <span className="font-display-italic text-[17px]">Bibliotheca</span>
+              <CastleMark className="size-5 text-accent" />
+              <span className="font-display-italic text-[17px]">The Knowledge Castle</span>
               <span className="h-px w-8 bg-line-strong" />
-              <span className="text-[12.5px] first-letter:uppercase">{new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+              <span className="text-[12.5px] first-letter:uppercase">{new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</span>
             </motion.div>
-            <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.0, ease }}
-              className="font-display mt-4 text-[64px] leading-[0.95] md:text-[82px]">
+            <motion.h1 id="castle-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.0, ease }}
+              className="font-display mt-3 text-[44px] leading-[0.95] md:text-[52px]">
               {greeting}.
             </motion.h1>
             <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.0, delay: 0.15, ease }}
-              className="font-read mt-5 text-[20px] leading-[1.55] text-muted">
+              className="font-read mt-3 text-[16.5px] leading-[1.5] text-muted">
               {data.is_empty ? (
-                <>La tua biblioteca è costruita, e gli scaffali sono vuoti. Nulla viene inventato: ogni manoscritto lo aggiungi tu, scrivendo, importando o partendo da bozze guidate.</>
+                <>Il castello è costruito e le torri sono vuote. Nulla viene inventato: ogni documento lo porti tu, scrivendo, importando o partendo da bozze guidate.</>
               ) : (
                 <>
-                  Questa è la tua biblioteca.{" "}
-                  {last ? <>Sul leggio è rimasto <Link to={docUrl(last.id)} state={{ peek: last }} className="italic text-fg transition-colors hover:text-accent">{last.title}</Link>, aperto {relativeTime(last.opened_at)}.</>
-                    : m.inbox > 0 ? <>Nello Scriptorium ci sono scritti in attesa di essere catalogati.</>
-                    : <>Ogni collezione è in ordine.</>}
+                  Le quattro torri custodiscono {m.documents} {m.documents === 1 ? "documento" : "documenti"}.{" "}
+                  {last ? <>L'ultimo aperto è <Link to={docUrl(last.id)} state={{ peek: last }} className="italic text-fg transition-colors hover:text-accent">{last.title}</Link>, {relativeTime(last.opened_at)}.</>
+                    : m.inbox > 0 ? <>Nello Scriptorium ci sono scritti in attesa di essere catalogati.</> : null}
                 </>
               )}
             </motion.p>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} className="mt-7 flex flex-wrap gap-2">
+
+            <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.25 }} onSubmit={ask}
+              className="mt-4 flex items-center gap-2 rounded-[8px] border border-line bg-surface/90 p-1.5 pl-3 shadow-[0_10px_30px_-22px_rgb(var(--shadow)/0.7)] backdrop-blur">
+              <Bot className="size-4 shrink-0 text-accent" />
+              <input value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Domanda per Callimaco"
+                placeholder="Chiedi a Callimaco, il bibliotecario…" className="h-8 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-subtle" />
+              <Button type="submit" variant="primary" size="sm" disabled={!question.trim()}>Chiedi</Button>
+            </motion.form>
+
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.35 }} className="mt-3 flex flex-wrap gap-2">
               {data.is_empty ? (
                 <>
                   <Button variant="primary" onClick={() => nav("/onboarding")}><Sparkles className="size-3.5" /> Primi passi guidati</Button>
@@ -117,71 +188,68 @@ export function Dashboard() {
                 </>
               ) : (
                 <>
-                  {last ? <Button variant="primary" onClick={() => nav(docUrl(last.id), { state: { peek: last } })}><BookOpen className="size-3.5" /> Riprendi la lettura</Button>
-                    : <Button variant="primary" onClick={() => openNew()}><Plus className="size-3.5" /> Nuovo documento</Button>}
-                  <Button onClick={openCapture}><Feather className="size-3.5" /> Annota un pensiero <Kbd>Ctrl J</Kbd></Button>
-                  <Button variant="ghost" onClick={openSearch}><Search className="size-3.5" /> Cerca <Kbd>Ctrl K</Kbd></Button>
+                  {last && <Button variant="primary" onClick={() => nav(docUrl(last.id), { state: { peek: last } })} title={last.title}><BookOpen className="size-3.5" /> Riprendi la lettura</Button>}
+                  <Button onClick={openSearch}><Search className="size-3.5" /> Cerca <Kbd>Ctrl K</Kbd></Button>
+                  <Button onClick={() => nav("/import")}><Upload className="size-3.5" /> Importa</Button>
+                  <Button variant="ghost" onClick={openCapture}><Feather className="size-3.5" /> Annota</Button>
                 </>
               )}
             </motion.div>
           </div>
 
-          {!data.is_empty && (
+          <div className="mt-auto grid gap-4 pt-6 lg:grid-cols-[minmax(0,30rem)_1fr_minmax(0,19rem)] lg:items-end">
             <motion.dl initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}
-              className="pointer-events-auto mt-12 grid max-w-[40rem] grid-cols-3 gap-px overflow-hidden rounded-[3px] border border-line bg-line sm:grid-cols-5">
-              {([["Volumi custoditi", String(m.documents), "/library"], ["Opere in corso", String(m.active_projects), "/projects"],
-                ["Aggiunti in 7 giorni", newLabel, "/library?view=created"], ["Da catalogare", String(m.inbox), "/inbox"],
-                ["Collegamenti", String(m.links), "/graph"]] as const).map(([l, v, to]) => (
-                <Link key={l} to={to} className="group bg-bg/80 px-3.5 py-3 backdrop-blur-[2px] transition-colors hover:bg-surface">
-                  <dd className="font-display text-[34px] leading-none text-fg tnum transition-colors group-hover:text-accent">
-                    {/^\d+$/.test(v) ? <AnimatedNumber value={Number(v)} /> : v}
-                  </dd>
+              className="pointer-events-auto grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-line/80 bg-line/60 shadow-[0_18px_50px_-30px_rgb(var(--shadow)/0.8)] backdrop-blur-md sm:grid-cols-4">
+              {([["Documenti", m.documents, "/library"], ["Progetti attivi", m.active_projects, "/projects"],
+                ["Da catalogare", m.inbox, "/inbox"], ["Collegamenti", m.links, "/graph"]] as const).map(([l, v, to]) => (
+                <Link key={l} to={to} className="group bg-surface/80 px-3.5 py-2.5 transition-colors hover:bg-surface">
+                  <dd className="font-display text-[28px] leading-none text-fg tnum transition-colors group-hover:text-accent"><AnimatedNumber value={v} /></dd>
                   <dt className="mt-1.5 text-[11.5px] leading-tight text-subtle">{l}</dt>
                 </Link>
               ))}
             </motion.dl>
-          )}
-          <p className="pointer-events-none absolute bottom-5 right-6 hidden max-w-[22rem] text-right text-[11.5px] text-subtle md:block md:right-10">
-            Ogni rotolo negli armadi è un documento della sua collezione. Clicca un armadio per entrare.
-          </p>
+            <span className="hidden lg:block" />
+            <motion.aside initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, delay: 0.5, ease }}
+              className="pointer-events-auto rounded-[12px] border border-line/80 bg-surface/80 p-3.5 text-[12.5px] shadow-[0_18px_50px_-30px_rgb(var(--shadow)/0.8)] backdrop-blur-md" aria-label="Stato del castello">
+              <div className="flex items-center gap-2"><Cpu className="size-3.5 text-subtle" /><span className="font-medium">AI</span>
+                <span className="min-w-0 flex-1 truncate text-right"><AIState s={aiStatus} /></span></div>
+              <div className="mt-2 flex items-center gap-2"><Upload className="size-3.5 text-subtle" /><span className="font-medium">Importazioni</span>
+                <span className="flex-1 text-right text-muted">
+                  {data.pending_imports ? <Link to="/import" className="text-warn hover:underline">{data.pending_imports} in attesa di conferma</Link> : "nessuna in sospeso"}
+                </span></div>
+              {data.recent_imports.length > 0 && (
+                <ul className="mt-2 space-y-0.5 border-t border-line pt-2">
+                  {data.recent_imports.slice(0, 3).map((d) => (
+                    <li key={d.path} className="flex items-center gap-2">
+                      <span className="size-1.5 shrink-0 rounded-full" style={{ background: towerByKey(d.tower)?.hue ?? "var(--border-strong)" }} />
+                      <Link to={docUrl(d.id)} className="truncate text-muted hover:text-fg">{d.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                <span className="text-subtle">Trascina file o cartelle sul castello</span>
+                {webgl && <button onClick={() => castle.current?.reset()} className="rounded p-1 text-subtle hover:bg-elevated hover:text-fg cursor-pointer" title="Riporta la vista iniziale" aria-label="Riporta la vista iniziale"><RotateCcw className="size-3.5" /></button>}
+              </div>
+            </motion.aside>
+          </div>
         </div>
       </section>
 
       <div className="mx-auto max-w-[1440px] px-6 md:px-10">
-        {/* ---------- The rooms ---------- */}
-        <section className="pt-14" aria-labelledby="rooms-title">
+        {/* ---------- The four towers ---------- */}
+        <section className="pt-14" aria-labelledby="towers-title">
           <div className="mb-6 flex items-end justify-between gap-4">
-            <h2 id="rooms-title" className="font-display text-[40px] leading-none">Le collezioni</h2>
-            <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Ogni collezione raccoglie alcuni tipi di documento. Tipi, cartelle e file restano quelli di sempre.</p>
+            <h2 id="towers-title" className="font-display text-[40px] leading-none">Le quattro torri</h2>
+            <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Viste dello stesso archivio: ogni documento sta in una torre, nessun file viene spostato o copiato.</p>
           </div>
-          <div className="grid gap-px overflow-hidden rounded-[6px] border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
-            {ROOMS.map((r, i) => {
-              const docs = r.key === "archive" ? data.recent_modified.slice(0, 3) : (shelves[r.key] ?? []);
+          <div className="grid gap-px overflow-hidden rounded-[8px] border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
+            {TOWERS.map((t, i) => {
+              const c = data.towers.find((x) => x.key === t.key);
+              const docs = shelves[t.key] ?? [];
               return (
-                <motion.div key={r.key} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }}
-                  transition={{ duration: 0.6, delay: (i % 3) * 0.06, ease }}
-                  className="group relative flex min-h-[236px] flex-col bg-surface p-6 transition-colors duration-500 hover:bg-elevated/40">
-                  <span className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-[0.16] transition-transform duration-700 ease-[var(--ease-library)] group-hover:scale-x-100" style={{ background: r.hue }} />
-                  <span className="lamp pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-700 group-hover:opacity-100" />
-                  <Link to={r.to} className="relative flex items-start justify-between gap-4 after:absolute after:-inset-6 after:content-['']" aria-label={`${r.name}: ${r.plain}, ${counts[r.key]} documenti`}>
-                    <div>
-                      <div className="text-[12px] text-subtle">{r.plain}</div>
-                      <h3 className="font-display mt-1 text-[31px] leading-[1.02]">{r.name}</h3>
-                    </div>
-                    <div className="font-display text-[42px] leading-none tnum" style={{ color: r.hue }}><AnimatedNumber value={counts[r.key]} /></div>
-                  </Link>
-                  <p className="relative mt-2 max-w-[32ch] text-[13px] leading-relaxed text-muted">{r.holds}</p>
-                  <ul className="relative z-10 mt-auto space-y-1 pt-5">
-                    {docs.length ? docs.map((d) => (
-                      <li key={d.path} className="min-w-0">
-                        <Link to={docUrl(d.id)} state={{ peek: d }} viewTransition onClick={markOpening} className="flex min-w-0 items-center gap-2 text-muted transition-colors hover:text-fg">
-                          <span className="h-px w-3 shrink-0" style={{ background: r.hue }} />
-                          <span data-vt-title className="truncate font-read text-[14.5px]">{d.title}</span>
-                        </Link>
-                      </li>
-                    )) : <li className="font-read text-[14px] italic text-subtle">Ancora nessun volume.</li>}
-                  </ul>
-                </motion.div>
+                <TowerCard key={t.key} index={i} tower={t} count={c?.n ?? 0} docs={docs}
+                  onDropFiles={(files) => { handOff(files, t.key); nav("/import"); }} />
               );
             })}
           </div>
@@ -309,5 +377,47 @@ export function Dashboard() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** A tower on the home page: real count, the latest documents, and a drop zone for files. */
+function TowerCard({ tower: t, count, docs, index, onDropFiles }: {
+  tower: (typeof TOWERS)[number]; count: number; docs: DocSummary[]; index: number;
+  onDropFiles: (files: Awaited<ReturnType<typeof filesFromDrop>>) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <motion.div initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.6, delay: index * 0.06, ease }}
+      onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={async (e) => { if (!hasFiles(e)) return; e.preventDefault(); setOver(false); onDropFiles(await filesFromDrop(e.dataTransfer)); }}
+      className={cn("group relative flex min-h-[260px] flex-col bg-surface p-6 transition-colors duration-500 hover:bg-elevated/40", over && "bg-elevated/70")}>
+      <span className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-[0.2] transition-transform duration-700 ease-[var(--ease-library)] group-hover:scale-x-100" style={{ background: t.hue }} />
+      <Link to={t.to} className="relative flex items-start justify-between gap-4 after:absolute after:-inset-6 after:content-['']" aria-label={`${t.name}: ${count} documenti`}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[12px] text-subtle">
+            <t.icon className="size-3.5" style={{ color: t.hue }} strokeWidth={1.8} />
+            {t.short}{t.private && <><Lock className="ml-1 size-3" /> privata</>}
+          </div>
+          <h3 className="font-display mt-1 text-[29px] leading-[1.02]">{t.name}</h3>
+        </div>
+        <div className="font-display text-[40px] leading-none tnum" style={{ color: t.hue }}><AnimatedNumber value={count} /></div>
+      </Link>
+      <p className="relative mt-2 text-[12.5px] leading-relaxed text-muted">{t.holds}</p>
+      <ul className="relative z-10 mt-auto space-y-1 pt-5">
+        {docs.length ? docs.map((d) => (
+          <li key={d.path} className="min-w-0">
+            <Link to={docUrl(d.id)} state={{ peek: d }} viewTransition onClick={markOpening} className="flex min-w-0 items-center gap-2 text-muted transition-colors hover:text-fg">
+              <span className="h-px w-3 shrink-0" style={{ background: t.hue }} />
+              <span data-vt-title className="truncate font-read text-[14.5px]">{d.title}</span>
+            </Link>
+          </li>
+        )) : <li className="font-read text-[14px] italic text-subtle">Ancora nessun documento. Trascina qui dei file.</li>}
+      </ul>
+      {over && <div className="pointer-events-none absolute inset-2 flex items-center justify-center rounded-[6px] border-2 border-dashed text-[13px]" style={{ borderColor: t.hue, color: t.hue }}>
+        <ArrowUpRight className="mr-1 size-4" /> Importa nella {t.name}
+      </div>}
+    </motion.div>
   );
 }

@@ -1,10 +1,11 @@
 @echo off
-REM SECOND SELF - avvio con un comando (Windows).
-REM Primo avvio: crea l'ambiente Python e compila l'interfaccia. Poi apre il browser.
-REM "start.bat update" reinstalla le dipendenze e ricompila l'interfaccia (dopo un aggiornamento).
+REM SELF CASTLE (gia' SECOND SELF) - avvio con un comando (Windows).
+REM Primo avvio: crea l'ambiente Python e compila l'interfaccia. Poi apre la finestra dell'app.
+REM "start.bat update"  reinstalla le dipendenze e ricompila l'interfaccia (dopo un aggiornamento).
+REM "start.bat browser" apre l'interfaccia in una scheda del browser invece che in una finestra.
 setlocal
 cd /d "%~dp0"
-title SECOND SELF
+title SELF CASTLE
 
 where python >nul 2>nul
 if errorlevel 1 (
@@ -13,10 +14,12 @@ if errorlevel 1 (
   goto :fail
 )
 
+set "MODE=--desktop"
 if /I "%~1"=="update" (
   if exist backend\.venv rmdir /s /q backend\.venv
   if exist frontend\dist rmdir /s /q frontend\dist
 )
+if /I "%~1"=="browser" set "MODE="
 
 if not exist backend\.venv\Scripts\python.exe (
   echo Prima installazione: preparo l'ambiente Python...
@@ -40,8 +43,8 @@ if not exist frontend\dist\index.html (
 
 cd backend
 echo.
-echo Chiudi questa finestra per fermare SECOND SELF.
-.venv\Scripts\python -m app %*
+echo Chiudi la finestra di SELF CASTLE (o questa console) per fermarlo.
+.venv\Scripts\python -m app %MODE%
 goto :eof
 
 :fail

@@ -2,55 +2,47 @@ import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, BookOpen, Bot, Brain, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, FileUp, Hammer, Inbox, Library, Lightbulb, Moon,
+  AlertTriangle, BookOpen, Bot, Brain, Castle, ChevronRight, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, Hammer, Inbox, Library, Lightbulb, Moon,
   Network, PanelLeftClose, PanelLeftOpen, RefreshCw, ScrollText, Search, Settings, Sparkles, Star, Sun, UserRound,
 } from "lucide-react";
 import { api, type Status } from "../lib/api";
 import { t } from "../lib/i18n";
-import { roomByKey, type RoomKey } from "../lib/rooms";
+import { TOWERS } from "../lib/towers";
+import { CastleMark } from "./CastleMark";
 import { cn, relativeTime } from "../lib/utils";
 import { useDataChanged } from "../lib/useApi";
 import { MODE_LABEL, type Mode } from "../lib/ai";
 
 type Key = keyof ReturnType<typeof t>["nav"];
-type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; room?: RoomKey; counter?: boolean };
+type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; hue?: string; counter?: boolean };
 
-// The departments of the library. Names are metaphors; the second line always says plainly what is inside.
-const departments: Dept[] = [
-  { to: "/library", icon: Library, name: "Il Grande Archivio", plain: "Tutti i documenti", room: "archive" },
-  { to: "/inbox", icon: Feather, name: "Lo Scriptorium", plain: "Inbox, nuovi scritti da catalogare", counter: true },
-  { to: "/library?room=reading", icon: BookOpen, name: "Le Sale di Lettura", plain: "Conoscenze e riferimenti", room: "reading" },
-  { to: "/projects", icon: Hammer, name: "Il Laboratorio", plain: "Progetti ed esperimenti", room: "workshop" },
-  { to: "/library?room=ideas", icon: Lightbulb, name: "La Camera delle Idee", plain: "Idee e ipotesi", room: "ideas" },
-  { to: "/library?room=personal", icon: UserRound, name: "L'Archivio Personale", plain: "Identità, esperienze, ricordi", room: "personal" },
-  { to: "/timeline", icon: CalendarClock, name: "Le Cronache", plain: "La cronologia", room: "chronicle" },
+// The sections of the castle. Names are metaphors; the second line always says plainly what is inside.
+const sections: Dept[] = [
+  { to: "/library", icon: Library, name: "Il Grande Archivio", plain: "Tutti i documenti, con filtri" },
+  { to: "/import", icon: DoorOpen, name: "La Camera d'Ingresso", plain: "Importa file, cartelle, archivi" },
+  { to: "/assistant", icon: Bot, name: "Callimaco", plain: "Il bibliotecario: domande all'archivio" },
+  { to: "/graph", icon: Network, name: "Il Grafo della Conoscenza", plain: "Collegamenti tra documenti" },
+  { to: "/timeline", icon: CalendarClock, name: "Le Cronache", plain: "La cronologia" },
+  { to: "/projects", icon: Hammer, name: "Il Laboratorio", plain: "Progetti e idee in corso" },
+];
+// The rooms that were already in the library: all still here, one click away.
+const rooms: Dept[] = [
+  { to: "/inbox", icon: Feather, name: "Lo Scriptorium", plain: "Inbox da catalogare", counter: true },
   { to: "/search", icon: Search, name: "Il Catalogo", plain: "Ricerca nell'indice" },
-  { to: "/assistant", icon: Bot, name: "Lo Scrittoio del Bibliotecario", plain: "Domande alla biblioteca" },
-  { to: "/memory", icon: Brain, name: "Il Registro delle Memorie", plain: "Memorie da rivedere e confermate" },
+  { to: "/library?room=reading", icon: BookOpen, name: "Le Sale di Lettura", plain: "Conoscenze e riferimenti", hue: "var(--room-reading)" },
+  { to: "/library?room=ideas", icon: Lightbulb, name: "La Camera delle Idee", plain: "Idee e ipotesi", hue: "var(--room-ideas)" },
+  { to: "/library?room=personal", icon: UserRound, name: "L'Archivio Personale", plain: "Identità, esperienze, ricordi", hue: "var(--room-personal)" },
+  { to: "/memory", icon: Brain, name: "Il Registro delle Memorie", plain: "Memorie da rivedere" },
   { to: "/bridge", icon: Send, name: "Il Banco dei Messaggeri", plain: "Contesto per altre AI" },
   { to: "/maintenance", icon: Wrench, name: "La Bottega del Restauro", plain: "Manutenzione e collegamenti" },
 ];
 const tools: { to: string; icon: typeof Inbox; key: Key }[] = [
-  { to: "/graph", icon: Network, key: "graph" },
   { to: "/favorites", icon: Star, key: "favorites" },
   { to: "/identity", icon: ScrollText, key: "identity" },
-  { to: "/import", icon: FileUp, key: "import" },
   { to: "/onboarding", icon: Sparkles, key: "onboarding" },
   { to: "/ai", icon: Cpu, key: "ai" },
   { to: "/settings", icon: Settings, key: "settings" },
 ];
-
-/** The library's mark: a small portico — pediment, four columns, a step. */
-export function Portico({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M4 11 L16 4 L28 11 Z" />
-      <path d="M5 13.5 H27" />
-      <path d="M8 14 V25 M13.3 14 V25 M18.7 14 V25 M24 14 V25" />
-      <path d="M4.5 25.5 H27.5 M3 28.5 H29" />
-    </svg>
-  );
-}
 
 /** The marker of the current section slides between items. */
 function Indicator() {
@@ -64,6 +56,8 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
   const [mode, setMode] = useState<Mode | null>(null);
   const loc = useLocation();
   const room = new URLSearchParams(loc.search).get("room");
+  const [roomsOpen, setRoomsOpen] = useState(() => localStorage.getItem("ss-rooms") !== "closed");
+  useEffect(() => { localStorage.setItem("ss-rooms", roomsOpen ? "open" : "closed"); }, [roomsOpen]);
 
   const refresh = useCallback(async () => {
     try {
@@ -105,50 +99,62 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
     );
   };
 
+  const renderDept = (d: Dept) => {
+    const active = isActive(d.to);
+    return (
+      <NavLink key={d.to} to={d.to} title={collapsed ? `${d.name}: ${d.plain}` : undefined} aria-current={active ? "page" : undefined}
+        className={cn("relative flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 transition-colors",
+          collapsed && "justify-center px-0",
+          active ? "bg-elevated/70 text-fg" : "text-muted hover:text-fg hover:bg-elevated/40")}>
+        {active && <Indicator />}
+        <d.icon className="size-4 shrink-0" strokeWidth={1.6} style={{ color: d.hue ?? (active ? "var(--accent)" : undefined), opacity: active || d.hue ? 1 : 0.75 }} />
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] leading-tight">{d.name}</span>
+            <span className="block truncate text-[11px] leading-tight text-subtle">{d.plain}</span>
+          </span>
+        )}
+        {!collapsed && d.counter && !!inbox && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum">{inbox}</span>}
+      </NavLink>
+    );
+  };
+
   return (
-    <aside className={cn("relative flex h-full shrink-0 flex-col border-r border-line bg-deep/70 transition-[width] duration-300 ease-[var(--ease-library)]", collapsed ? "w-[60px]" : "w-[244px]")}
+    <aside className={cn("relative flex h-full shrink-0 flex-col border-r border-line bg-deep transition-[width] duration-300 ease-[var(--ease-library)]", collapsed ? "w-[60px]" : "w-[272px]")}
       aria-label="Navigazione principale">
       <div className={cn("flex h-16 items-center gap-2.5", collapsed ? "justify-center" : "pl-4 pr-2")}>
-        <Portico className="size-7 shrink-0 text-accent" />
+        <CastleMark className="size-7 shrink-0 text-accent" />
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-none">
-            <div className="font-display text-[23px]">Second Self</div>
-            <div className="font-display-italic mt-0.5 text-[13px] text-subtle">biblioteca privata</div>
+            <div className="font-display text-[23px]">Self Castle</div>
+            <div className="font-display-italic mt-0.5 text-[13px] text-subtle">the knowledge castle</div>
           </div>
         )}
-        {!collapsed && <button onClick={onToggle} className="rounded p-1.5 text-subtle hover:text-fg hover:bg-elevated cursor-pointer" title="Comprimi barra laterale (Ctrl \)" aria-label="Comprimi barra laterale"><PanelLeftClose className="size-4" /></button>}
+        {!collapsed && <button onClick={onToggle} className="rounded p-1.5 text-subtle hover:text-fg hover:bg-elevated cursor-pointer" title="Chiudi il menu (Esc)" aria-label="Chiudi il menu"><PanelLeftClose className="size-4" /></button>}
       </div>
       {!collapsed && <div className="cornice mx-4 mb-2" aria-hidden />}
 
       <nav className="flex-1 overflow-y-auto px-2 pb-2">
-        {item("/", DoorOpen, t().nav.dashboard, undefined, "L'atrio: la panoramica della biblioteca")}
+        {item("/", Castle, t().nav.dashboard, undefined, "La home: il castello e le sue torri")}
 
-        {!collapsed && <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">I dipartimenti</div>}
-        {collapsed && <div className="my-2 border-t border-line" />}
+        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Le quattro torri</div> : <div className="my-2 border-t border-line" />}
         <div className="space-y-px">
-          {departments.map((d) => {
-            const active = isActive(d.to);
-            const hue = d.room ? roomByKey(d.room)!.hue : undefined;
-            return (
-              <NavLink key={d.to} to={d.to} title={collapsed ? `${d.name}: ${d.plain}` : undefined} aria-current={active ? "page" : undefined}
-                className={cn("relative flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 transition-colors",
-                  collapsed && "justify-center px-0",
-                  active ? "bg-elevated/70 text-fg" : "text-muted hover:text-fg hover:bg-elevated/40")}>
-                {active && <Indicator />}
-                <d.icon className="size-4 shrink-0" strokeWidth={1.6} style={{ color: active ? "var(--accent)" : hue, opacity: active || hue ? 1 : 0.75 }} />
-                {!collapsed && (
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] leading-tight">{d.name}</span>
-                    <span className="block truncate text-[11px] leading-tight text-subtle">{d.plain}</span>
-                  </span>
-                )}
-                {!collapsed && d.counter && !!inbox && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum">{inbox}</span>}
-              </NavLink>
-            );
-          })}
+          {TOWERS.map((tw) => renderDept({ to: tw.to, icon: tw.icon, name: tw.name, plain: tw.short + (tw.private ? ", privata" : ""), hue: tw.hue }))}
         </div>
 
-        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Strumenti</div> : <div className="my-2 border-t border-line" />}
+        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Il castello</div> : <div className="my-2 border-t border-line" />}
+        <div className="space-y-px">{sections.map(renderDept)}</div>
+
+        {!collapsed ? (
+          <button onClick={() => setRoomsOpen((o) => !o)} aria-expanded={roomsOpen}
+            className="font-display-italic flex w-full items-center gap-1 px-2.5 pb-1 pt-4 text-left text-[15px] text-subtle hover:text-fg cursor-pointer">
+            <ChevronRight className={cn("size-3.5 transition-transform", roomsOpen && "rotate-90")} /> Le altre sale
+            {!!inbox && !roomsOpen && <span className="ml-auto rounded-full bg-accent-soft px-1.5 font-sans text-[11px] not-italic text-accent tnum">{inbox}</span>}
+          </button>
+        ) : <div className="my-2 border-t border-line" />}
+        {(roomsOpen || collapsed) && <div className="space-y-px">{rooms.map(renderDept)}</div>}
+
+        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Impostazioni</div> : <div className="my-2 border-t border-line" />}
         <div className="space-y-px">
           {tools.map(({ to, icon, key }) => item(to, icon, t().nav[key]))}
         </div>

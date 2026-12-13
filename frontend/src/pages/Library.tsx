@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { api, type Dashboard, type DocSummary, type LibraryPage } from "../lib/api";
 import { label } from "../lib/i18n";
+import { TOWERS, towerByKey } from "../lib/towers";
 import { ROOMS, roomByKey, roomOf } from "../lib/rooms";
 import { useShell } from "../lib/shell";
 import { TypeIcon, typeStyle } from "../lib/types";
@@ -75,6 +76,8 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
   const tags = (params.get("tag") ?? "").split(",").filter(Boolean);
   const confidences = (params.get("confidence") ?? "").split(",").filter(Boolean);
   const category = params.get("category") ?? "";
+  const towerKey = params.get("tower") ?? "";
+  const tower = towerByKey(towerKey);
   const userSort = params.get("sort") ?? "updated";
   const [lay, setLay] = useState<Layout>(() => (localStorage.getItem("ss-library-layout") as Layout) ?? "grid");
   const [page, setPage] = useState<LibraryPage | null>(null);
@@ -96,12 +99,12 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
   const typeFilter = types.length ? types : room?.types ?? [];
   const query = {
     type: typeFilter.join(",") || undefined, tag: tags.join(",") || undefined, category: category || undefined,
-    confidence: confidences.join(",") || undefined,
+    confidence: confidences.join(",") || undefined, tower: tower?.key,
     favorite: view === "favorites" || undefined, archived: view === "archived" ? ("only" as const) : undefined, sort,
   };
   const key = JSON.stringify(query);
   const overview = (view === "category" && !category) || (view === "type" && !types.length) || (view === "tags" && !tags.length);
-  const activeFilters = types.length + tags.length + confidences.length + (category ? 1 : 0);
+  const activeFilters = types.length + tags.length + confidences.length + (category ? 1 : 0) + (tower ? 1 : 0);
   const showFeatured = !fixedView && !room && view === "all" && !activeFilters && (lay === "grid" || lay === "collection");
 
   const load = useCallback(async () => {
@@ -149,13 +152,13 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
     return [...by.entries()];
   }, [items, sort]);
 
-  const title = fixedView === "favorites" ? "I preferiti" : room ? room.name : "Il Grande Archivio";
+  const title = fixedView === "favorites" ? "I preferiti" : room ? room.name : tower ? `Archivio: ${tower.name}` : "Il Grande Archivio";
   const subtitle = fixedView === "favorites" ? "I volumi che tieni a portata di mano."
-    : room ? room.holds : "L'intera collezione: ogni documento della vault, in un solo posto.";
+    : room ? room.holds : "L'intera collezione: ogni documento del castello, in un solo posto.";
 
   return (
     <div className="mx-auto max-w-[1440px] px-6 py-10 md:px-10">
-      <PageHeader kicker={room ? <>Sala, {room.plain.toLowerCase()}</> : fixedView === "favorites" ? "Collezione" : "Libreria"} hue={room?.hue ?? "var(--room-archive)"}
+      <PageHeader kicker={room ? <>Sala, {room.plain.toLowerCase()}</> : fixedView === "favorites" ? "Collezione" : "Il castello"} hue={room?.hue ?? "var(--room-archive)"}
         title={title}
         subtitle={<>{subtitle} {page && <span className="text-subtle">{page.counts.all} documenti in tutto, {page.counts.favorites} preferiti, {page.counts.archived} archiviati.</span>}</>}
         actions={<>
@@ -206,8 +209,9 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
               {tags.map((x) => <Chip key={x} active onClick={() => toggleIn("tag", tags, x)}>#{x} <X className="size-3" /></Chip>)}
               {confidences.map((x) => <Chip key={x} active onClick={() => toggleIn("confidence", confidences, x)}>{label.confidence(x)} <X className="size-3" /></Chip>)}
               {category && <Chip active onClick={() => set({ category: null })}><Folder className="size-3" /> {category} <X className="size-3" /></Chip>}
+              {tower && <Chip active onClick={() => set({ tower: null })}><span className="size-2 rounded-full" style={{ background: tower.hue }} /> {tower.name} <X className="size-3" /></Chip>}
               {room && <Chip active onClick={() => set({ room: null, type: null })}><span className="size-2 rounded-full" style={{ background: room.hue }} /> {room.plain} <X className="size-3" /></Chip>}
-              {activeFilters > 1 && <button onClick={() => set({ type: null, tag: null, category: null, confidence: null })} className="text-[12px] text-subtle hover:text-fg cursor-pointer">Rimuovi filtri</button>}
+              {activeFilters > 1 && <button onClick={() => set({ type: null, tag: null, category: null, confidence: null, tower: null })} className="text-[12px] text-subtle hover:text-fg cursor-pointer">Rimuovi filtri</button>}
               {view !== "modified" && view !== "created" && (
                 <Select className="ml-auto" value={userSort} onChange={(e) => set({ sort: e.target.value === "updated" ? null : e.target.value })} aria-label="Ordina per">
                   {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -241,7 +245,7 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
                   {view === "favorites" || fixedView === "favorites" ? "Nessun preferito. Usa la stella in un documento per averlo sempre a portata di mano."
                     : view === "archived" ? "Nessun documento archiviato."
                     : activeFilters ? "Nessun documento corrisponde ai filtri."
-                    : room ? "Questa sala è ancora vuota." : "La libreria è vuota."}
+                    : room ? "Questa sala è ancora vuota." : "L'archivio è vuoto."}
                 </Empty>
               </div>
             ) : lay === "grid" ? (
@@ -283,6 +287,19 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
           </div>
 
           <aside className="space-y-6 text-[12px] lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:self-start lg:overflow-y-auto" aria-label="Filtri">
+            <section>
+              <FacetTitle>Torri</FacetTitle>
+              <div className="flex flex-col items-start">
+                {TOWERS.map((t) => {
+                  const n = page.facets.towers?.find((f) => f.key === t.key)?.n;
+                  return (
+                    <Chip key={t.key} active={tower?.key === t.key} onClick={() => set({ tower: tower?.key === t.key ? null : t.key })} count={n ?? 0}>
+                      <span className="size-2 rounded-full" style={{ background: t.hue }} /><span className="text-left">{t.short}</span>
+                    </Chip>
+                  );
+                })}
+              </div>
+            </section>
             {!fixedView && (
               <section>
                 <FacetTitle>Sale</FacetTitle>

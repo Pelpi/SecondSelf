@@ -26,7 +26,7 @@ SUBFOLDERS = {
     "99_ASSETS": ["images", "pdf", "audio", "documents", "other"],
 }
 
-STIGNORE = """// Syncthing ignore patterns for SECOND SELF
+STIGNORE = """// Syncthing ignore patterns for SELF CASTLE (formerly SECOND SELF)
 // Temporary files written by the app during atomic saves
 (?d).*.tmp
 // OS clutter
@@ -181,13 +181,13 @@ GENERIC_TEMPLATE = """# {{title}}
 """
 
 SYSTEM_DOCS = {
-    "README.md": ("SECOND SELF — Leggimi", """# SECOND SELF
+    "README.md": ("SELF CASTLE — Leggimi", """# SELF CASTLE
 
 Questa cartella è la **memoria digitale permanente** del suo proprietario.
 È composta solo da file Markdown con metadati YAML: leggibili da qualsiasi editor, senza formati proprietari.
 
 - I dati appartengono all'utente. L'AI è sostituibile. La base di conoscenza è permanente.
-- L'applicazione SECOND SELF è solo un'interfaccia: senza di essa questi file restano completi e leggibili.
+- L'applicazione SELF CASTLE è solo un'interfaccia: senza di essa questi file restano completi e leggibili.
 - Le cartelle che iniziano con `_` (storico, modelli, cestino, conflitti) sono gestite dall'applicazione ma restano file normali.
 
 Vedi [[schema-conoscenza]] e [[convenzioni-dati]].
@@ -274,7 +274,7 @@ Quando usi questa base di conoscenza:
 """),
     "CHANGELOG.md": ("Changelog della vault", f"""# Changelog della vault
 
-- {today()} — Vault creata con la struttura iniziale di SECOND SELF (schema v1).
+- {today()} — Vault creata con la struttura iniziale di SELF CASTLE (schema v1).
 """),
 }
 

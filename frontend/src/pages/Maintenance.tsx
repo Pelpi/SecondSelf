@@ -21,7 +21,7 @@ export function MaintenancePage() {
   return (
     <div className="mx-auto max-w-5xl px-8 py-8">
       <PageHeader kicker="Manutenzione" title="La Bottega del Restauro"
-        subtitle="Controlli sulla biblioteca e proposte dell'AI. Nulla viene modificato senza il tuo consenso."
+        subtitle="Controlli sull'archivio e proposte dell'AI. Nulla viene modificato senza il tuo consenso."
         actions={<Segmented value={tab} onChange={setTab} options={[
           { value: "checks", label: "Controlli" }, { value: "relations", label: "Collegamenti" },
           { value: "organize", label: "Catalogazione" }, { value: "explore", label: "Esplora" },

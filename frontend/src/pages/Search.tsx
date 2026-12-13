@@ -79,9 +79,9 @@ export function SearchPage() {
       <PageHeader kicker="Ricerca" title="Il Catalogo" subtitle="Titoli, contenuto, tag, categorie, tipi, metadati e documenti collegati. Accenti e maiuscole sono ignorati; le parole parziali trovano le parole intere." />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented value={mode} onChange={(v) => set({ m: v === "keyword" ? null : v })} options={[
-          { value: "keyword", label: "Parole chiave" }, { value: "semantic", label: "Per significato" }, { value: "ask", label: "Chiedi alla biblioteca" },
+          { value: "keyword", label: "Parole chiave" }, { value: "semantic", label: "Per significato" }, { value: "ask", label: "Chiedi a Callimaco" },
         ]} />
-        <span className="text-[12px] text-subtle">{mode === "keyword" ? "Indice testuale: veloce, esatto, sempre locale." : mode === "semantic" ? "Combina parole e vicinanza di significato, e spiega perché ogni passaggio è stato scelto." : "Il Bibliotecario risponde citando i documenti."}</span>
+        <span className="text-[12px] text-subtle">{mode === "keyword" ? "Indice testuale: veloce, esatto, sempre locale." : mode === "semantic" ? "Combina parole e vicinanza di significato, e spiega perché ogni passaggio è stato scelto." : "Callimaco risponde citando i documenti."}</span>
       </div>
       <form className="relative mb-5" onSubmit={(e) => { e.preventDefault(); if (mode === "ask" && input.trim()) nav(`/assistant?q=${encodeURIComponent(input.trim())}`); }}>
         <SearchIcon className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-subtle" />
@@ -97,7 +97,7 @@ export function SearchPage() {
             {filters > 0 && <button onClick={() => set({ type: null, category: null, tag: null, from: null, to: null })} className="ml-2 flex items-center gap-1 text-[12px] text-subtle hover:text-fg cursor-pointer"><X className="size-3" /> Rimuovi filtri ({filters})</button>}
           </div>
           {mode === "semantic" ? <SemanticResults q={q} sem={sem} err={semErr} /> : mode === "ask" ? (
-            <Empty>Scrivi una domanda e premi Invio: si apre lo Scrittoio del Bibliotecario con la risposta e le fonti.</Empty>
+            <Empty>Scrivi una domanda e premi Invio: si apre Callimaco con la risposta e le fonti.</Empty>
           ) : <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
             {!q.trim() ? <Empty icon={<SearchIcon className="size-6" />}>Scrivi qualcosa da cercare. <b>Ctrl K</b> apre la ricerca rapida da ogni pagina.</Empty>
               : hits && hits.length === 0 ? <Empty>Nessun risultato per “{q}”{filters ? " con questi filtri" : ""}. Prova una parola più corta o togli un filtro.</Empty>
@@ -161,7 +161,7 @@ function SemanticResults({ q, sem, err }: { q: string; sem: { results: Source[] 
   if (err) return <ErrorBox message={err} />;
   if (!q.trim()) return <Empty icon={<SearchIcon className="size-6" />}>Descrivi cosa cerchi con parole tue.</Empty>;
   if (!sem) return null;
-  if (!sem.results.length) return <Empty>Nella biblioteca non c'è niente di abbastanza vicino a “{q}”.</Empty>;
+  if (!sem.results.length) return <Empty>Nell'archivio non c'è niente di abbastanza vicino a “{q}”.</Empty>;
   return (
     <div className="space-y-2">
       {sem.results.map((s) => (

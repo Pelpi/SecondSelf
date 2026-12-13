@@ -104,7 +104,7 @@ export function BridgePage() {
                   <Button size="sm" onClick={() => { navigator.clipboard.writeText(text); flash("Copiato negli appunti."); }}>{done?.startsWith("Copiato") ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} Copia</Button>
                   <Button size="sm" onClick={() => download(`contesto.${ext}`, text, format === "json" ? "application/json" : "text/plain")}><Download className="size-3.5" /> Scarica</Button>
                   <Button size="sm" onClick={zip} title="Un file per sezione, in un archivio"><FileArchive className="size-3.5" /> File separati</Button>
-                  <Button size="sm" onClick={async () => { await ai.bridgeSave(goal ? `Contesto: ${goal.slice(0, 60)}` : "Pacchetto di contesto", text, preset); dataChanged(); flash("Salvato nella biblioteca, in 14_AI_CONTEXT."); }}><Save className="size-3.5" /> Salva</Button>
+                  <Button size="sm" onClick={async () => { await ai.bridgeSave(goal ? `Contesto: ${goal.slice(0, 60)}` : "Pacchetto di contesto", text, preset); dataChanged(); flash("Salvato nell'archivio, in 14_AI_CONTEXT."); }}><Save className="size-3.5" /> Salva</Button>
                 </span>
               </div>
               {done && <p className="text-[12.5px] text-ok">{done}</p>}

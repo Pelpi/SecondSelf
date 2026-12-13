@@ -1,5 +1,5 @@
 // Client for the intelligence layer (/api/ai). Keys are sent once and never read back.
-import { ApiError } from "./api";
+import { ApiError, type ImportClassification } from "./api";
 
 export type Mode = "local" | "assisted" | "connected";
 export interface ModelInfo { name: string; label: string; capabilities: string[] }
@@ -17,12 +17,14 @@ export interface AIStatus {
   index: { chunks: number; documents: number; embedded: number; distinct: number };
   excluded_sections: string[]; connected_max_sources: number; maintenance_ai: boolean;
   secret_backend: string; external_enabled: boolean;
+  protect_personal_tower?: boolean; generation?: Generation;
 }
+export interface Generation { temperature: number | null; num_ctx: number | null; keep_alive: string | null; max_concurrency: number }
 export interface Source {
   n: number; chunk_id: string; doc_id: string; title: string; type: string | null; section: string; path: string;
   heading: string; text: string; start_line: number; end_line: number; confidence: string | null;
   created: string | null; event_date: string | null; source: string | null; tags: string[];
-  score: number; similarity: number | null; reasons: string[];
+  score: number; similarity: number | null; reasons: string[]; tower?: string | null;
 }
 export interface ChatMessage {
   role: "user" | "assistant"; content: string; at: string; id?: string; provider?: string; model?: string;
@@ -98,9 +100,12 @@ const enc = encodeURIComponent;
 type Ov = { provider: string; model: string } | null | undefined;
 
 export const ai = {
+  /** AI proposal for a staged import (a suggestion only: nothing is applied or saved). */
+  classifyImport: (token: string, approved = false) =>
+    req<ImportClassification>("POST", `/api/import/${enc(token)}/classify`, { approved }),
   status: () => req<AIStatus>("GET", "/api/ai/status"),
   setMode: (mode: Mode) => req<AIStatus>("PUT", "/api/ai/mode", { mode }),
-  settings: (s: Partial<{ excluded_sections: string[]; connected_max_sources: number; maintenance_ai: boolean }>) =>
+  settings: (s: Partial<{ excluded_sections: string[]; connected_max_sources: number; maintenance_ai: boolean; protect_personal_tower: boolean; generation: Generation }>) =>
     req<AIStatus>("PUT", "/api/ai/settings", s),
   addProvider: (p: { kind: string; label?: string; base_url?: string; api_key?: string }) => req<ProviderInfo>("POST", "/api/ai/providers", p),
   patchProvider: (id: string, p: { label?: string; base_url?: string; api_key?: string; clear_key?: boolean }) =>

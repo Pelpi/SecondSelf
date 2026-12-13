@@ -10,76 +10,113 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * SECOND SELF — "the Great Library": a private Alexandria.
- * Night: a stone library lit by oil lamps (travertine, walnut, patinated bronze).
- * Day: a monumental reading room in Mediterranean daylight (pale stone, parchment).
- * Every colour comes from here; each collection (lib/rooms.ts) has its own pigment.
+ * SELF CASTLE — The Knowledge Castle (evolution of SECOND SELF's Great Library).
+ * Day: a pastel castle on its island in soft morning light — stone, ivory, terracotta roofs, sage, water.
+ * Night: the same castle under a blue-grey night sky, its windows lit warm.
+ * Base palette (from the brief): Pietra #C9B9A6 · Avorio #F0E2C8 · Terracotta #BD8063 · Salvia #9C9C75 ·
+ * Bosco #65785B · Acqua #8FBEC0 · Legno #99745B · Oro #D4AB62 · Testo #39352F.
+ * Interface colours are derived from it with contrast checked for text (AA on --bg and --surface).
+ * Each tower has its own pigment (--tower-*); the older --room-* pigments still colour the Library rooms.
  */
 :root {
-  --bg: #ece4d3;
-  --bg-deep: #e2d8c3;
-  --surface: #f5efe2;
-  --elevated: #e5dbc6;
-  --border: #d3c6ab;
-  --border-strong: #b9a98a;
-  --fg: #2a2119;
-  --muted: #574a3a;
-  --subtle: #7b6c58;
-  --accent: #7d5d34;
-  --accent-soft: rgba(125, 93, 52, 0.11);
-  --ok: #5c6143;
-  --warn: #8d6119;
-  --danger: #8b4a3a;
-  --info: #34495b;
-  --mark: rgba(179, 154, 104, 0.34);
-  --lamp: rgba(255, 240, 205, 0.9);
-  --shadow: 56 41 31;
-  --grain-opacity: 0.06;
-  --parchment: #f7f1e3;
-  --walnut: #38291f;
-  --stone: #d8ceb9;
+  --bg: #f4ecdc;
+  --bg-deep: #ebe0cb;
+  --surface: #fbf6ec;
+  --elevated: #efe5d2;
+  --border: #ddd0b9;
+  --border-strong: #c9b9a6;
+  --fg: #39352f;
+  --muted: #5c554a;
+  --subtle: #6f6658;
+  --accent: #8f5236;
+  --accent-soft: rgba(189, 128, 99, 0.14);
+  --gold: #845b16;
+  --ok: #56684b;
+  --warn: #865a14;
+  --danger: #a14a3b;
+  --info: #3f6f73;
+  --mark: rgba(212, 171, 98, 0.36);
+  --lamp: rgba(255, 244, 222, 0.95);
+  --shadow: 74 58 40;
+  --grain-opacity: 0.045;
+  --parchment: #fcf8f0;
+  --walnut: #6e5440;
+  --stone: #c9b9a6;
 
-  --room-archive: #85796a;
-  --room-workshop: #8a6a3f;
-  --room-ideas: #94782f;
-  --room-reading: #66664a;
+  /* the castle palette, used by the 3D scene and its SVG fallback */
+  --c-stone: #c9b9a6;
+  --c-ivory: #f0e2c8;
+  --c-terracotta: #bd8063;
+  --c-sage: #9c9c75;
+  --c-forest: #65785b;
+  --c-water: #8fbec0;
+  --c-wood: #99745b;
+  --c-gold: #d4ab62;
+  --c-sky: #e9e6dc;
+
+  /* the four towers */
+  --tower-cultura: #436a84;
+  --tower-lavoro: #985232;
+  --tower-creativita: #93511f;
+  --tower-personale: #6c57a0;
+
+  --room-archive: #857a6c;
+  --room-workshop: #9b6a45;
+  --room-ideas: #9a7a2c;
+  --room-reading: #66684a;
   --room-personal: #8f5545;
-  --room-chronicle: #34495b;
+  --room-chronicle: #3f6077;
 
   --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --font-read: "EB Garamond Variable", "Iowan Old Style", Georgia, serif;
   color-scheme: light;
 }
 .dark {
-  --bg: #171613;
-  --bg-deep: #121110;
-  --surface: #222019;
-  --elevated: #2c2920;
-  --border: #36322a;
-  --border-strong: #4b4538;
-  --fg: #e8e0d0;
-  --muted: #cdc2ab;
-  --subtle: #978d7a;
-  --accent: #b39a68;
-  --accent-soft: rgba(179, 154, 104, 0.13);
-  --ok: #a3a383;
-  --warn: #c9a15c;
-  --danger: #c0806e;
-  --info: #8ea5b9;
-  --mark: rgba(179, 154, 104, 0.3);
-  --lamp: rgba(196, 150, 84, 0.14);
+  --bg: #1b1f23;
+  --bg-deep: #15181b;
+  --surface: #23282d;
+  --elevated: #2c3238;
+  --border: #363c43;
+  --border-strong: #4a525a;
+  --fg: #f0e2c8;
+  --muted: #d3c7b1;
+  --subtle: #9e978a;
+  --accent: #dc9b7a;
+  --accent-soft: rgba(220, 155, 122, 0.14);
+  --gold: #d4ab62;
+  --ok: #a9b98f;
+  --warn: #d8b067;
+  --danger: #e08f7d;
+  --info: #9cc8ca;
+  --mark: rgba(212, 171, 98, 0.3);
+  --lamp: rgba(212, 171, 98, 0.13);
   --shadow: 0 0 0;
-  --grain-opacity: 0.05;
-  --parchment: #1f1d17;
-  --walnut: #38291f;
-  --stone: #d8ceb9;
+  --grain-opacity: 0.04;
+  --parchment: #20252a;
+  --walnut: #4d3b2e;
+  --stone: #c9b9a6;
 
-  --room-archive: #b9ae98;
-  --room-workshop: #a8835a;
-  --room-ideas: #c4ab75;
-  --room-reading: #9d9d7b;
-  --room-personal: #b37766;
-  --room-chronicle: #7f99b0;
+  --c-stone: #8f8679;
+  --c-ivory: #b9ab92;
+  --c-terracotta: #9a624b;
+  --c-sage: #6f7157;
+  --c-forest: #435241;
+  --c-water: #35585e;
+  --c-wood: #6e5440;
+  --c-gold: #f2c779;
+  --c-sky: #1b1f23;
+
+  --tower-cultura: #92b9d1;
+  --tower-lavoro: #e09670;
+  --tower-creativita: #e9ac5a;
+  --tower-personale: #b9a6e0;
+
+  --room-archive: #b8ad99;
+  --room-workshop: #c08f6a;
+  --room-ideas: #cdb173;
+  --room-reading: #a6a682;
+  --room-personal: #c98877;
+  --room-chronicle: #8eb0c6;
   color-scheme: dark;
 }
 
@@ -96,6 +133,11 @@
   --color-subtle: var(--subtle);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-gold: var(--gold);
+  --color-cultura: var(--tower-cultura);
+  --color-lavoro: var(--tower-lavoro);
+  --color-creativita: var(--tower-creativita);
+  --color-personale: var(--tower-personale);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
@@ -103,6 +145,7 @@
   --font-sans: "Geist Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Cascadia Code", "Consolas", ui-monospace, monospace;
   --ease-library: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-castle: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 html, body, #root { height: 100%; }
@@ -211,4 +254,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .ink-dots > span:nth-child(2) { animation-delay: .15s; }
 .ink-dots > span:nth-child(3) { animation-delay: .3s; }
 @keyframes ink-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@keyframes cal-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { [class*="cal-pulse"] { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { .ink-dots > span { animation: none; opacity: .7; } }

@@ -4,6 +4,7 @@
 // stand on a pillar with their title always visible. Positions come from a small deterministic
 // force layout, so the same library gives the same space on every visit.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { TOWERS } from "../lib/towers";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { AdaptiveDpr, Html, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
@@ -83,6 +84,8 @@ export interface Graph3DProps {
   match: string;
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
+  /** colour documents by tower instead of by room */
+  byTower?: boolean;
 }
 
 function Node({ d, p, r, color, state, anchor, onSelect, onOpen, labels }: {
@@ -164,9 +167,9 @@ function CameraGlide({ target, reduce }: { target: Vec | null; reduce: boolean }
   return null;
 }
 
-export default function Graph3D({ nodes, edges, degree, selected, neighbours, match, onSelect, onOpen }: Graph3DProps) {
+export default function Graph3D({ nodes, edges, degree, selected, neighbours, match, onSelect, onOpen, byTower }: Graph3DProps) {
   const [ref, active] = useActive<HTMLDivElement>();
-  // Labels go into an empty React-owned layer, not into the canvas wrapper (see GreatHall).
+  // Labels go into an empty React-owned layer, not into the canvas wrapper (see Castle3D).
   const labels = useRef<HTMLDivElement>(null!);
   const themeV = useThemeVersion();
   const [dprMax, setDprMax] = useState(1.75);
@@ -177,8 +180,9 @@ export default function Graph3D({ nodes, edges, degree, selected, neighbours, ma
   const colors = useMemo(() => {
     const room = new Map<RoomKey, THREE.Color>();
     for (const r of ROOMS) room.set(r.key, new THREE.Color(cssColor(r.hue)));
+    const tower = new Map(TOWERS.map((t) => [t.key as string, new THREE.Color(cssColor(t.hue))]));
     return {
-      room,
+      room, tower, none: new THREE.Color(cssColor("var(--subtle)")),
       line: new THREE.Color(cssColor("var(--border-strong)")),
       hot: new THREE.Color(cssColor("var(--accent)")),
       bg: new THREE.Color(cssColor("var(--bg)")),
@@ -241,7 +245,7 @@ export default function Graph3D({ nodes, edges, degree, selected, neighbours, ma
           const state = d.id === selected ? "selected" : neighbours ? (neighbours.has(d.id) ? "on" : "dim") : match ? (isMatch ? "on" : "dim") : "normal";
           const project = d.type === "project" || d.type === "goal";
           return (
-            <Node key={d.id} d={d} p={p} r={r} color={project ? colors.accent : colors.room.get(roomOf(d.type).key)!}
+            <Node key={d.id} d={d} p={p} r={r} color={byTower ? colors.tower.get(d.tower ?? "") ?? colors.none : project ? colors.accent : colors.room.get(roomOf(d.type).key)!}
               state={state} anchor={anchors.has(d.id) || isMatch} onSelect={(id) => onSelect(id === selected ? null : id)} onOpen={onOpen} labels={labels} />
           );
         })}

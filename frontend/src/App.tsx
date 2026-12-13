@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { CommandPalette } from "./components/CommandPalette";
@@ -32,6 +32,7 @@ const AISettingsPage = named(() => import("./pages/AISettings"), "AISettingsPage
 const MemoryPage = named(() => import("./pages/Memory"), "MemoryPage");
 const BridgePage = named(() => import("./pages/Bridge"), "BridgePage");
 const MaintenancePage = named(() => import("./pages/Maintenance"), "MaintenancePage");
+const TowerPage = named(() => import("./pages/Tower"), "TowerPage");
 
 function useTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ss-theme") ?? "dark");
@@ -51,16 +52,17 @@ export function App() {
   const [newPreset, setNewPreset] = useState<NewDocPreset | null>(null);
   const [focus, setFocus] = useState(false);
   const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("ss-sidebar") === "collapsed" || window.innerWidth < 1000);
-
-  useEffect(() => { localStorage.setItem("ss-sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
+  // the menu is a drawer: hidden until asked for, closed again on every navigation
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [loc.pathname, loc.search]);
   useEffect(() => { if (!loc.pathname.startsWith("/doc/")) setFocus(false); }, [loc.pathname]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen((o) => !o); }
       else if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); setSearchOpen(false); setCaptureOpen(true); }
-      else if (mod && e.key === "\\") { e.preventDefault(); setCollapsed((c) => !c); }
+      else if (mod && e.key === "\\") { e.preventDefault(); setMenuOpen((o) => !o); }
+      else if (e.key === "Escape") setMenuOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -68,7 +70,8 @@ export function App() {
 
   const openNew = useCallback((p?: NewDocPreset) => setNewPreset(p ?? {}), []);
   const shell = {
-    openNew, openSearch: () => setSearchOpen(true), openCapture: () => setCaptureOpen(true),
+    openNew, openSearch: () => { setMenuOpen(false); setSearchOpen(true); }, openCapture: () => setCaptureOpen(true),
+    menuOpen, toggleMenu: () => setMenuOpen((o) => !o),
     focus, setFocus, setCrumbs,
   };
   const isDoc = loc.pathname.startsWith("/doc/");
@@ -80,7 +83,18 @@ export function App() {
         <ShellCtx.Provider value={shell}>
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded focus:bg-surface focus:px-3 focus:py-2">Vai al contenuto</a>
           <div className="flex h-full">
-            {!focus && <Sidebar theme={theme} toggleTheme={toggle} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />}
+            <AnimatePresence>
+              {menuOpen && !focus && (
+                <>
+                  <motion.div key="scrim" className="fixed inset-0 z-40 bg-[color-mix(in_srgb,var(--fg)_22%,transparent)] backdrop-blur-[1.5px]"
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => setMenuOpen(false)} aria-hidden />
+                  <motion.div key="drawer" id="menu" className="fixed inset-y-0 left-0 z-50 shadow-[0_0_40px_-10px_rgba(57,53,47,0.45)]"
+                    initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+                    <Sidebar theme={theme} toggleTheme={toggle} collapsed={false} onToggle={() => setMenuOpen(false)} />
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
             <main id="main" className={cn("relative min-w-0 flex-1 overflow-y-auto", focus && "bg-bg")}>
               {!focus && <TopBar crumbs={crumbs} />}
               <Suspense fallback={<Loading />}>
@@ -88,6 +102,7 @@ export function App() {
                   initial={isDoc ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
                   <Routes location={loc}>
                     <Route path="/" element={<Dashboard />} />
+                    <Route path="/tower/:key" element={<TowerPage />} />
                     <Route path="/inbox" element={<Inbox />} />
                     <Route path="/library" element={<LibraryPageView />} />
                     <Route path="/favorites" element={<LibraryPageView fixedView="favorites" />} />

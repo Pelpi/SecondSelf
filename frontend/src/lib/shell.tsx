@@ -10,10 +10,12 @@ export interface Shell {
   focus: boolean;
   setFocus: (v: boolean) => void;
   setCrumbs: (c: Crumb[] | null) => void;
+  menuOpen: boolean;
+  toggleMenu: () => void;
 }
 
 export const ShellCtx = createContext<Shell>({
-  openNew: () => {}, openSearch: () => {}, openCapture: () => {}, focus: false, setFocus: () => {}, setCrumbs: () => {},
+  openNew: () => {}, openSearch: () => {}, openCapture: () => {}, focus: false, setFocus: () => {}, setCrumbs: () => {}, menuOpen: false, toggleMenu: () => {},
 });
 export const useShell = () => useContext(ShellCtx);
 

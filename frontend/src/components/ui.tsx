@@ -5,6 +5,7 @@ import { Archive, Star, X } from "lucide-react";
 import { AnimatePresence, animate, motion, useInView, useReducedMotion } from "motion/react";
 import { cn, formatDate } from "../lib/utils";
 import { label, t } from "../lib/i18n";
+import { towerByKey } from "../lib/towers";
 import { TypeIcon } from "../lib/types";
 import { markOpening } from "../lib/transition";
 import { docUrl, type Confidence, type DocSummary } from "../lib/api";
@@ -122,7 +123,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 /** Quiet loading state: a lamp-lit line instead of a spinner. */
-export function Loading({ label: l = "Sto aprendo gli scaffali…" }: { label?: string }) {
+export function Loading({ label: l = "Apro le porte del castello…" }: { label?: string }) {
   return (
     <div className="flex flex-col items-center gap-3 py-20" role="status" aria-live="polite">
       <div className="loading-line h-px w-40 rounded-full" />
@@ -308,6 +309,7 @@ export function DocRow({ doc, showSection, right, dateField = "updated", compact
         <div className="flex items-center gap-1.5">
           <span data-vt-title className="truncate text-[13.5px] font-medium">{doc.title}</span>
           {!!doc.favorite && <Star className="size-3 shrink-0 fill-accent text-accent" aria-label="Preferito" />}
+          <TowerDot tower={doc.tower} />
           {!!doc.archived && <Archive className="size-3 shrink-0 text-subtle" aria-label="Archiviato" />}
           {doc.parse_error && <Badge tone="danger" title={doc.parse_error}>errore YAML</Badge>}
         </div>
@@ -325,4 +327,11 @@ export function DocRow({ doc, showSection, right, dateField = "updated", compact
       </div>}
     </Link>
   );
+}
+
+/** Small coloured dot naming the tower a document belongs to (a logical view, not a folder). */
+export function TowerDot({ tower }: { tower: string | null | undefined }) {
+  const t = towerByKey(tower);
+  if (!t) return null;
+  return <span className="size-[7px] shrink-0 rounded-full" style={{ background: t.hue }} title={t.name} aria-label={t.name} role="img" />;
 }

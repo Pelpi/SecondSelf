@@ -126,6 +126,26 @@ sync-safe behaviour (conflict detection, stale-edit protection) · one-command s
 - [ ] AI-assisted classification inside the file importer (the cataloguing proposal works per document after import)
 - [ ] Phone layouts of the new pages were not polished screen by screen
 
+## SELF CASTLE — The Knowledge Castle ✅
+Evolution of the same app (backend, database, vault, importer, RAG, Ollama unchanged in role).
+See [SELF_CASTLE.md](SELF_CASTLE.md) for the audit, map, plan and limits.
+- [x] New identity: name, logo, favicon, window title, desktop icon and shortcut script
+- [x] Home: low-poly 3D castle (diorama after the reference image) with real counts, fly-in, drag-and-drop; SVG fallback
+- [x] Four towers as logical views (`tower`, `tower_origin` in the index; explicit > section > words > type)
+- [x] Tower pages, tower filter/facet in the archive, tower on document cards and in the document sheet
+- [x] Ingestion Chamber: folders, ZIP, HTML, JSONL, XLSX, SVG, images, audio, video, code; integrity; resumable staging; tower suggestion and optional AI proposal
+- [x] Callimaco: renamed librarian, tower scopes, state portrait, trust labels on sources
+- [x] Graph: tower colours, cross-tower count, AI-suggested relations drawn apart
+- [x] Personal tower protection for external providers; Ollama generation settings and concurrency limit
+- [x] Desktop mode: app window (pywebview / Edge-Chrome app / browser), single instance, Ollama start/stop, clean shutdown
+- [x] Drawer menu (hidden until opened)
+
+### Not done in SELF CASTLE (honest list)
+- No audio/video transcription; OCR only if Tesseract + pytesseract are installed
+- No packaged installer (.exe/.msi): the app still runs from `start.bat` with Python
+- Git repositories are imported as folders of files (history is not read)
+- Vault section names stay as they are (Italian/English mix); towers are views on top of them
+
 ## Phase 4 — Reliability
 - [ ] Automatic + manual backups (zip of the vault, in the state folder), backup history, restore
 - [ ] Integrity checks (YAML validity, broken links, duplicate ids, orphan history)

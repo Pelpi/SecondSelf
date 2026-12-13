@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, CircleAlert, Globe, HardDrive, KeyRound, Plug, RefreshCw, Trash2 } from "lucide-react";
-import { ai, MODE_LABEL, type AIStatus, type ProviderInfo } from "../lib/ai";
+import { ai, MODE_LABEL, type AIStatus, type Generation, type ProviderInfo } from "../lib/ai";
 import { useMeta } from "../lib/meta";
 import { useApi } from "../lib/useApi";
 import { cn, formatStamp } from "../lib/utils";
@@ -8,7 +8,7 @@ import { useApproval } from "../components/Approval";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Spinner } from "../components/ui";
 
 const TASK_HELP: Record<string, string> = {
-  chat: "Il Bibliotecario e le operazioni di sintesi.",
+  chat: "Callimaco e le operazioni di sintesi.",
   fast: "Catalogazione e revisione dei collegamenti. Se vuoto usa il modello di conversazione.",
   advanced: "Estrazione delle memorie e analisi approfondite. Se vuoto usa il modello di conversazione.",
   embedding: "Vettori per la ricerca semantica. Se vuoto usa l'indicizzatore locale integrato.",
@@ -33,8 +33,8 @@ export function AISettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-8 py-8">
-      <PageHeader kicker="Intelligenza" title="Il Bibliotecario e i suoi strumenti"
-        subtitle="Quali modelli usa la biblioteca, cosa può uscire da questo computer e cosa è già uscito." />
+      <PageHeader kicker="Impostazioni" title="Callimaco e i suoi strumenti"
+        subtitle="Quali modelli usa il castello, cosa può uscire da questo computer e cosa è già uscito. Senza alcun modello, archivio, ricerca e importazione funzionano comunque." />
       {err && <ErrorBox message={err} />}
       {msg && <p className="rounded-[5px] bg-ok/10 px-3 py-2 text-[13px] text-ok">{msg}</p>}
 
@@ -56,10 +56,10 @@ export function AISettingsPage() {
       <Card title="Provider" action={<Button size="sm" onClick={() => setAdding(true)}><Plug className="size-3.5" /> Aggiungi provider</Button>}>
         {s.providers.length === 0 && (
           <p className="px-4 py-5 text-[13px] text-muted">Nessun provider configurato. Ricerca per parole chiave, Catalogo, Context Bridge e manutenzione funzionano comunque.
-            Per conversare con il Bibliotecario aggiungi Ollama (tutto resta su questo computer) oppure un servizio esterno.</p>
+            Per conversare con Callimaco aggiungi Ollama (tutto resta su questo computer) oppure un servizio esterno.</p>
         )}
         {s.providers.map((p) => <ProviderRow key={p.id} p={p} busy={busy} act={act} />)}
-        <p className="px-4 py-2.5 text-[12px] text-subtle">Le chiavi sono conservate {s.secret_backend === "keyring" ? "nel portachiavi del sistema operativo" : "in un file locale leggibile solo dal tuo utente, fuori dalla biblioteca"}: non finiscono nei documenti, nella sincronizzazione o nei log, e l'interfaccia non le rilegge mai.</p>
+        <p className="px-4 py-2.5 text-[12px] text-subtle">Le chiavi sono conservate {s.secret_backend === "keyring" ? "nel portachiavi del sistema operativo" : "in un file locale leggibile solo dal tuo utente, fuori dall'archivio"}: non finiscono nei documenti, nella sincronizzazione o nei log, e l'interfaccia non le rilegge mai.</p>
       </Card>
 
       <Card title="Modelli per compito">
@@ -80,12 +80,20 @@ export function AISettingsPage() {
             </div>
             <p className="mt-1.5 text-[12px] text-subtle">Anche i documenti con <code>private: true</code> nel frontmatter non vengono mai inviati. In modalità locale nulla esce comunque.</p>
           </Field>
+          <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+            <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={s.protect_personal_tower ?? true} disabled={busy === "tower"}
+              onChange={(e) => act("tower", async () => setData(await ai.settings({ protect_personal_tower: e.target.checked })))} />
+            <span><span className="font-medium">Proteggi la Torre Personale</span>
+              <span className="block text-[12px] text-subtle">I documenti assegnati alla Torre Personale (diario, riflessioni, relazioni, obiettivi…) restano solo sui modelli locali, come se fossero privati. Consigliato.</span></span>
+          </label>
           <Field label="Massimo di passaggi per richiesta in modalità connessa">
             <Input type="number" min={1} max={60} defaultValue={s.connected_max_sources} className="w-28"
               onBlur={(e) => { const n = Number(e.target.value); if (n && n !== s.connected_max_sources) act("max", async () => setData(await ai.settings({ connected_max_sources: n }))); }} />
           </Field>
         </div>
       </Card>
+
+      <GenerationCard g={s.generation} busy={busy === "gen"} onSave={(g) => act("gen", async () => setData(await ai.settings({ generation: g })), "Parametri di generazione salvati.")} />
 
       <Card title="Indice della conoscenza">
         <div className="space-y-3 p-4 text-[13px]">
@@ -237,6 +245,38 @@ function AuditCard() {
       )}
       <ConfirmDialog open={confirm} title="Svuotare il registro?" confirmLabel="Svuota" message="Le voci del registro vengono eliminate da questo computer. Non tocca i documenti."
         onConfirm={async () => { await ai.clearAudit(); reload(); }} onClose={() => setConfirm(false)} />
+    </Card>
+  );
+}
+
+/** Generation parameters for local models (Ollama). Empty fields keep the model's own defaults:
+ *  nothing here switches model or makes it heavier. */
+function GenerationCard({ g, busy, onSave }: { g?: Generation; busy: boolean; onSave: (g: Generation) => void }) {
+  const init = g ?? { temperature: null, num_ctx: null, keep_alive: null, max_concurrency: 1 };
+  const [v, setV] = useState({ temperature: init.temperature?.toString() ?? "", num_ctx: init.num_ctx?.toString() ?? "", keep_alive: init.keep_alive ?? "", max_concurrency: String(init.max_concurrency) });
+  const num = (x: string) => (x.trim() === "" ? null : Number(x));
+  const bad = (v.temperature && !(Number(v.temperature) >= 0 && Number(v.temperature) <= 2))
+    || (v.num_ctx && !(Number(v.num_ctx) >= 512 && Number(v.num_ctx) <= 131072))
+    || (v.keep_alive && !/^(-1|0|\d+[smh]?)$/.test(v.keep_alive.trim()))
+    || !(Number(v.max_concurrency) >= 1 && Number(v.max_concurrency) <= 8);
+  return (
+    <Card title="Generazione locale">
+      <div className="space-y-4 p-4">
+        <p className="text-[12.5px] leading-relaxed text-subtle">Valgono per i modelli Ollama. Lascia vuoto per usare i valori del modello.
+          Su una RTX 3060 (12 GB) con 16 GB di RAM conviene un modello da 7-8 miliardi di parametri quantizzato (Q4), un contesto fino a 8192 token e una sola richiesta alla volta.</p>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Field label="Temperatura (0-2)"><Input inputMode="decimal" placeholder="del modello" value={v.temperature} onChange={(e) => setV({ ...v, temperature: e.target.value })} /></Field>
+          <Field label="Finestra di contesto"><Input inputMode="numeric" placeholder="del modello" value={v.num_ctx} onChange={(e) => setV({ ...v, num_ctx: e.target.value })} /></Field>
+          <Field label="Tieni in memoria"><Input placeholder="es. 5m, 0, -1" value={v.keep_alive} onChange={(e) => setV({ ...v, keep_alive: e.target.value })} /></Field>
+          <Field label="Richieste in parallelo"><Input type="number" min={1} max={8} value={v.max_concurrency} onChange={(e) => setV({ ...v, max_concurrency: e.target.value })} /></Field>
+        </div>
+        <p className="text-[12px] text-subtle">«Tieni in memoria»: per quanto il modello resta caricato dopo l'uso (0 lo scarica subito, -1 lo tiene sempre). Più richieste in parallelo usano più memoria video.</p>
+        <div className="flex items-center gap-3">
+          <Button size="sm" variant="primary" disabled={busy || !!bad} onClick={() => onSave({ temperature: num(v.temperature), num_ctx: num(v.num_ctx), keep_alive: v.keep_alive.trim() || null, max_concurrency: Number(v.max_concurrency) })}>
+            {busy ? <Spinner /> : null} Salva</Button>
+          {bad && <span className="text-[12px] text-warn">Controlla i valori: temperatura 0-2, contesto 512-131072, memoria come 30s, 5m, 1h, 0 o -1, parallelo 1-8.</span>}
+        </div>
+      </div>
     </Card>
   );
 }

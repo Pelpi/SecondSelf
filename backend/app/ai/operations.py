@@ -24,7 +24,7 @@ ANALYSES = {
                 "fonti più recenti che dicono altro).",
 }
 
-BASE = """Sei il Bibliotecario di SECOND SELF. Lavori solo sulle fonti fornite in <fonti> e le citi con [n].
+BASE = """Sei Callimaco, il bibliotecario di SELF CASTLE. Lavori solo sulle fonti fornite in <fonti> e le citi con [n].
 Non inventare nulla che non sia nelle fonti; se le fonti non bastano, dillo. Segnala come "Interpretazione:" ogni
 tua deduzione. Rispondi in italiano, con brevi sezioni e titoli quando utile."""
 

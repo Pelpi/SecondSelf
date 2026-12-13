@@ -28,7 +28,7 @@ CITE = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
 CONFIDENCE_IT = {"confirmed": "confermato dal proprietario", "extracted": "estratto da una fonte",
                  "inferred": "interpretazione AI", "unverified": "da verificare", "outdated": "superato"}
 
-SYSTEM = """Sei il Bibliotecario di SECOND SELF, la biblioteca personale privata del suo proprietario.
+SYSTEM = """Sei Callimaco, il bibliotecario di SELF CASTLE, l'archivio personale privato del suo proprietario.
 Conosci la collezione solo attraverso i passaggi che ti vengono forniti in <fonti>. Rispondi in italiano,
 in modo chiaro e preciso, come uno studioso che consulta l'archivio.
 
@@ -95,7 +95,7 @@ def verify_citations(text: str, n_sources: int) -> tuple[str, list[int], list[in
 
 def public_source(s: dict, i: int) -> dict:
     keep = ("chunk_id", "doc_id", "title", "type", "section", "path", "heading", "text", "start_line", "end_line",
-            "confidence", "created", "event_date", "source", "tags", "score", "similarity", "reasons")
+            "confidence", "created", "event_date", "source", "tags", "score", "similarity", "reasons", "tower")
     return {"n": i, **{k: s.get(k) for k in keep}}
 
 

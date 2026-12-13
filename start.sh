@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SECOND SELF - avvio con un comando (Linux/macOS). "./start.sh update" reinstalla e ricompila.
+# SELF CASTLE (già SECOND SELF) - avvio con un comando (Linux/macOS).
+# "./start.sh update" reinstalla e ricompila; "./start.sh --desktop" apre una finestra dedicata.
 set -euo pipefail
 cd "$(dirname "$0")"
 PY=$(command -v python3 || command -v python) || { echo "Python 3.11+ non trovato"; exit 1; }

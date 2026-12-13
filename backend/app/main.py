@@ -1,4 +1,4 @@
-"""SECOND SELF — local FastAPI application.
+"""SELF CASTLE (formerly SECOND SELF) — local FastAPI application.
 
 Serves the REST API under /api and, when built, the React interface.
 Binds to 127.0.0.1 by default: never exposed to the network.
@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from . import __version__
 from .config import Settings, load_settings
 from .importer import ImportError_, Importer, skipped_path
-from .indexer import Index
+from .indexer import LIST_COLUMNS, Index
 from .knowledge import ConflictError, Knowledge, NotFound
 from .schema import (CAPTURE_KINDS, GENERIC_STATUSES, IDENTITY_ASPECTS, INBOX_STATUSES, PRIORITIES,
                      PROJECT_STATUSES, RELATION_TYPES, SECTIONS, CaptureIn, Confidence, ConvertIn,
@@ -162,9 +162,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     global rt
     if runtime is not None:
         rt = runtime
-        app = FastAPI(title="SECOND SELF", version=__version__)
+        app = FastAPI(title="SELF CASTLE", version=__version__)
     else:
-        app = FastAPI(title="SECOND SELF", version=__version__, lifespan=lifespan)
+        app = FastAPI(title="SELF CASTLE", version=__version__, lifespan=lifespan)
 
     # -- system ----------------------------------------------------------------
     @app.get("/api/status")
@@ -427,6 +427,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
             },
             "by_type": ix._rows(f"SELECT type, count(*) AS n FROM documents WHERE {live} GROUP BY type ORDER BY n DESC"),
             "towers": _tower_counts(ix, live),
+            "recent_imports": ix._rows(f"SELECT {LIST_COLUMNS} FROM documents WHERE source LIKE 'import:%' "
+                                       f"AND archived=0 ORDER BY COALESCE(created,'') DESC, mtime_ns DESC LIMIT 5"),
+            "pending_imports": sum(1 for _ in get_rt().importer.staging.glob("*/meta.json")),
             "continue": ix.recently_opened(8),
             "favorites": ix.list_docs(favorite=True, limit=8),
             "active_projects": ix.list_docs(type_="project", status="active", limit=6),
