@@ -53,6 +53,23 @@ CLASSIFY_SCHEMA = {
 }
 
 
+STRUCTURE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "rooms": {"type": "array", "items": {"type": "object", "properties": {
+            "name": {"type": "string"}, "floor": {"type": "integer"},
+            "kind": {"type": "string", "enum": ["library", "reading", "study", "archive", "office", "meeting", "lab",
+                                                "atelier", "gallery", "writing", "reflection", "hall"]},
+            "keywords": {"type": "array", "items": {"type": "string"}},
+            "description": {"type": "string"}}, "required": ["name", "floor", "kind"]}},
+        "categories": {"type": "array", "items": {"type": "string"}},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": "string"},
+    },
+    "required": ["rooms", "reason"],
+}
+
+
 class Operations:
     def __init__(self, ai: AI):
         self.ai = ai
@@ -202,17 +219,68 @@ class Operations:
             raise ValueError("Il file non contiene testo da analizzare.")
         source = {"title": meta.get("filename") or "file", "text": text, "type": meta.get("suggested_type"),
                   "section": meta.get("suggested_section"), "source": "import"}
-        towers = "; ".join(f"{k} = {v['label']}: {v['description']}" for k, v in TOWERS.items())
+        castle = getattr(self.ai, "castle", None)
+        buildings = {k: (v["label"], v["description"]) for k, v in TOWERS.items()}
+        if castle is not None:
+            for st in castle.structures():
+                buildings.setdefault(st["slug"], (st["name"], st.get("description") or ""))
+        towers = "; ".join(f"{k} = {n}: {d}" for k, (n, d) in buildings.items())
+        schema = {**CLASSIFY_SCHEMA, "properties": {**CLASSIFY_SCHEMA["properties"],
+                                                    "tower": {"type": "string", "enum": list(buildings)}}}
         user = (f"{format_sources([source])}\n\nFile «{meta.get('filename')}» in attesa di archiviazione.\n"
-                f"Torri disponibili: {towers}\n"
-                "Proponi la torre più adatta, il tipo di documento, una categoria e al massimo 6 tag. "
+                f"Edifici disponibili: {towers}\n"
+                "Proponi l'edificio più adatto, il tipo di documento, una categoria e al massimo 6 tag. "
                 "Motiva in una frase citando il contenuto. Non inventare informazioni che il file non contiene.")
         res = self.ai.complete("fast", "classifica.importazione", "Sei un archivista preciso. Rispondi in italiano.",
-                               user, [source], approved, CLASSIFY_SCHEMA, override, max_tokens=500)
+                               user, [source], approved, schema, override, max_tokens=500)
         r: dict[str, Any] = res["data"] if isinstance(res["data"], dict) else {}
-        tower = r.get("tower") if r.get("tower") in TOWERS else None
+        tower = r.get("tower") if r.get("tower") in buildings else None
         tags = [str(t).strip().lstrip("#").lower() for t in (r.get("tags") or []) if str(t).strip()][:6]
         return {"tower": tower, "type": r.get("type"), "category": r.get("category") or None, "tags": tags,
+                "reason": str(r.get("reason") or "")[:400], "provider": res["provider"], "model": res["model"],
+                "external": res["external"], "origin": "ai"}
+
+    def organize_structure(self, name: str, description: str, building_type: str, approved: bool = False,
+                           override: Optional[dict] = None) -> dict:
+        """LET CALLIMACO ORGANIZE THIS STRUCTURE: a proposed internal layout for a new building.
+
+        Callimaco sees the building's name and description and the names of the categories and
+        tags already in the archive (with counts, never document text). Only a proposal: the
+        user edits or accepts it in the Architect's Workshop; nothing is created here."""
+        from ..castle import ROOM_KINDS
+        from ..towers import _fold
+        ix = self.ai.index
+        live = "COALESCE(type,'') != 'system' AND archived = 0"
+        cats = ix._rows(f"SELECT category AS k, count(*) AS n FROM documents WHERE {live} AND category IS NOT NULL "
+                        f"GROUP BY lower(category) ORDER BY n DESC LIMIT 40")
+        tags = ix._rows("SELECT tag AS k, count(*) AS n FROM tags GROUP BY tag ORDER BY n DESC LIMIT 40")
+        listing = ("Categorie: " + ", ".join(f"{r['k']} ({r['n']})" for r in cats) + "\n"
+                   + "Tag: " + ", ".join(f"{r['k']} ({r['n']})" for r in tags))
+        source = {"title": "Categorie e tag dell'archivio", "text": listing, "section": "00_SYSTEM",
+                  "source": "castle", "type": "system"}
+        user = (f"{format_sources([source])}\n\nNuovo edificio del castello: «{name}» ({building_type}).\n"
+                f"Descrizione: {description or '(nessuna)'}\n"
+                "Proponi da 3 a 8 stanze distribuite su 1-4 piani (piano 0 = piano terra), ciascuna con un tipo, "
+                "una breve descrizione e 3-6 parole chiave (radici di parole, minuscole) per riconoscere i documenti. "
+                "La prima stanza è l'ingresso generale. Se tra le categorie o i tag esistenti ce ne sono di pertinenti, "
+                "indicali in 'categories' e 'tags'. Motiva in una frase. Non inventare documenti.")
+        res = self.ai.complete("fast", "castello.organizza", "Sei Callimaco, l'archivista del castello. Rispondi in italiano.",
+                               user, [source], approved, STRUCTURE_SCHEMA, override, max_tokens=900)
+        r: dict[str, Any] = res["data"] if isinstance(res["data"], dict) else {}
+        rooms = []
+        for i, x in enumerate((r.get("rooms") or [])[:10]):
+            if not isinstance(x, dict) or not str(x.get("name") or "").strip():
+                continue
+            rooms.append({"name": str(x["name"]).strip()[:80], "floor": max(0, min(int(x.get("floor") or 0), 5)),
+                          "kind": x.get("kind") if x.get("kind") in ROOM_KINDS else "hall",
+                          "description": str(x.get("description") or "")[:300],
+                          "rules": {"keywords": [_fold(str(k)).strip()[:30] for k in (x.get("keywords") or []) if str(k).strip()][:8]},
+                          "fallback": i == 0})
+        known_c = {_fold(r_["k"]) for r_ in cats}
+        known_t = {_fold(r_["k"]) for r_ in tags}
+        return {"rooms": rooms,
+                "categories": [c for c in (r.get("categories") or []) if _fold(str(c)) in known_c][:10],
+                "tags": [t for t in (r.get("tags") or []) if _fold(str(t)) in known_t][:10],
                 "reason": str(r.get("reason") or "")[:400], "provider": res["provider"], "model": res["model"],
                 "external": res["external"], "origin": "ai"}
 

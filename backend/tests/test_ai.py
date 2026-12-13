@@ -496,3 +496,23 @@ def test_maintenance_and_audit(env):
     assert log and log[0]["operation"] == "provider.test" and log[0]["external"] is False
     c.delete("/api/ai/audit")
     assert c.get("/api/ai/audit").json() == []
+
+
+def test_callimaco_knows_the_castle_and_proposes_a_layout(env):
+    c, rt, ids, fake = env
+    pid, model = add_provider(c, "ollama", key=None)
+    c.put("/api/ai/tasks/fast", json={"provider": pid, "model": model})
+    fake.requests.clear()
+    events = sse(c.post("/api/ai/ask", json={"question": "Dove trovo i documenti sulla stampa 3D nel castello?"}))
+    meta = events[0]
+    assert meta["type"] == "meta" and isinstance(meta["places"], list)
+    assert any(s.get("location", {}).get("room_name") for s in meta["sources"])   # sources carry their place
+    sent = json.loads(fake.requests[-1].content)
+    assert "<castello>" in sent["messages"][-1]["content"] and sent["think"] is False
+    r = c.post("/api/ai/ops/castle/organize", json={"name": "Casa della Musica", "description": "album e spartiti"})
+    assert r.status_code == 200, r.text
+    prop = r.json()
+    assert [x["name"] for x in prop["rooms"]] == ["Stanza degli album", "Archivio degli spartiti"]
+    assert prop["rooms"][0]["fallback"] and prop["rooms"][1]["kind"] == "archive"
+    assert prop["categories"] == [] and prop["origin"] == "ai"            # unknown categories are dropped
+    assert not any(s["slug"] == "casa-della-musica" for s in c.get("/api/castle").json()["structures"])  # nothing built

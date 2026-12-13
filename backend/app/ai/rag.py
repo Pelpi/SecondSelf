@@ -44,6 +44,11 @@ Regole, da rispettare sempre:
 5. Se aggiungi una tua deduzione, presentala come "Interpretazione:" e non come un fatto.
 6. Puoi usare conoscenza generale non personale, dichiarandola come tale e senza attribuirla al proprietario.
 7. Per domande complesse usa brevi sezioni con titoli; altrimenti rispondi in pochi paragrafi.
+8. L'archivio è rappresentato come un castello: edifici (torri e case), piani, stanze e scaffali.
+   Se ricevi <castello> o <luoghi>, puoi indicare dove si trova qualcosa con il percorso
+   Edificio → Piano → Stanza → Scaffale, usando solo nomi presenti lì; l'interfaccia mostra i pulsanti
+   per andarci. Non inventare edifici, stanze o scaffali. Se proponi di creare o riorganizzare una
+   sezione, presentalo come proposta che il proprietario deve approvare.
 
 Alla fine della risposta, su una nuova riga, scrivi esattamente {mark} seguito da 2 o 3 domande di
 approfondimento brevi separate da " | ". Non aggiungere altro dopo.""".replace("{mark}", FOLLOW_MARK)
@@ -95,8 +100,37 @@ def verify_citations(text: str, n_sources: int) -> tuple[str, list[int], list[in
 
 def public_source(s: dict, i: int) -> dict:
     keep = ("chunk_id", "doc_id", "title", "type", "section", "path", "heading", "text", "start_line", "end_line",
-            "confidence", "created", "event_date", "source", "tags", "score", "similarity", "reasons", "tower")
+            "confidence", "created", "event_date", "source", "tags", "score", "similarity", "reasons", "tower",
+            "location")
     return {"n": i, **{k: s.get(k) for k in keep}}
+
+
+CASTLE_WORDS = re.compile(r"\b(dove|stanz|sal[ae]|torr|cas[ae]|scaffal|edific|pian[oi]|castell|sezion|organizz|"
+                          r"biblioteca|archivio|portami|libreri|struttur|padiglion|laboratori)", re.I)
+
+
+def castle_context(castle, question: str, sources: list[dict], local: bool) -> tuple[str, list[dict]]:
+    """Places matching the question and, for questions about the castle, a compact map.
+    Only names and counts; the map is added for local models (private buildings excluded otherwise)."""
+    if castle is None:
+        return "", []
+    try:
+        locs = castle.locate_many([s["doc_id"] for s in sources if s.get("doc_id")])
+        for s in sources:
+            if s.get("doc_id") in locs:
+                s["location"] = locs[s["doc_id"]]
+        places = castle.find(question, limit=6)
+        if not local:
+            private = castle.private_slugs()
+            places = [p for p in places if p["structure"] not in private]
+        parts = []
+        if places:
+            parts.append("<luoghi>\n" + "\n".join(" → ".join(p["path"]) for p in places) + "\n</luoghi>")
+        if CASTLE_WORDS.search(question):
+            parts.append("<castello>\n" + castle.map_text(include_private=local) + "\n</castello>")
+        return ("\n\n".join(parts), places)
+    except Exception:            # the castle never blocks an answer
+        return "", []
 
 
 @dataclass
@@ -109,6 +143,7 @@ class Plan:
     model: str
     external: bool
     messages: list[dict] = field(default_factory=list)
+    places: list[dict] = field(default_factory=list)
 
 
 class Librarian:
@@ -155,13 +190,16 @@ class Librarian:
         external_target = not p.local
         sources, withheld = self.ai.scope(sources, external_target)
         history = [{"role": m["role"], "content": m["content"]} for m in msgs[-6:]]
-        user = f"{format_sources(sources)}\n\nDomanda: {question}"
+        castle_text, places = castle_context(getattr(self.ai, "castle", None), question, sources, p.local)
+        user = f"{format_sources(sources)}\n\n" + (castle_text + "\n\n" if castle_text else "") + f"Domanda: {question}"
         hist_chars = sum(len(m["content"]) for m in history)
         external = privacy.authorize(
             self.ai.mode, p.local, p.label, "domanda al Bibliotecario", approved,
             {**privacy.preview_of(sources, len(question) + hist_chars), "model": model,
              "withheld": withheld, "history_messages": len(history)})
-        return Plan(chat, question, sources, withheld, p, model, external, history + [{"role": "user", "content": user}])
+        plan = Plan(chat, question, sources, withheld, p, model, external, history + [{"role": "user", "content": user}])
+        plan.places = places
+        return plan
 
     # -- answering -----------------------------------------------------------------------------
     def run(self, plan: Plan) -> Iterator[dict]:
@@ -173,7 +211,7 @@ class Librarian:
         self.ai.store.chat_save(chat)
         yield {"type": "meta", "chat_id": chat["id"], "title": chat["title"], "provider": plan.provider.label,
                "provider_id": plan.provider.pid, "model": plan.model, "external": plan.external,
-               "grounded": bool(plan.sources), "withheld": plan.withheld,
+               "grounded": bool(plan.sources), "withheld": plan.withheld, "places": plan.places,
                "sources": [public_source(s, i) for i, s in enumerate(plan.sources, 1)]}
         parts: list[str] = []
         try:
@@ -195,7 +233,7 @@ class Librarian:
                "provider": plan.provider.label, "model": plan.model, "external": plan.external,
                "grounded": bool(plan.sources), "withheld": plan.withheld,
                "sources": [public_source(s, i) for i, s in enumerate(plan.sources, 1)],
-               "cited": used, "invalid_citations": invalid, "followups": follow}
+               "cited": used, "invalid_citations": invalid, "followups": follow, "places": plan.places}
         chat["messages"].append(msg)
         self.ai.store.chat_save(chat)
         cited_docs = sorted({plan.sources[n - 1]["doc_id"] for n in used})

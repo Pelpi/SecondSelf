@@ -287,17 +287,34 @@ class AI:
                 emb, qvec = BUILTIN, None  # keyword part still works; builtin vectors used if present
         return self.retriever.search(q, k=k, mode=mode, filters=filters, embedder=emb, qvec=qvec)
 
+    private_towers = None        # set by the runtime: slugs of the buildings marked private
+    castle = None
+
+    def _private_slugs(self) -> list[str]:
+        slugs = {"personale"}
+        if self.private_towers:
+            try:
+                slugs |= set(self.private_towers())
+            except Exception:
+                pass
+        return sorted(slugs)
+
     def _personal_paths(self) -> set[str]:
-        """Paths in the Torre Personale, when the user keeps it away from external providers."""
+        """Paths in the Torre Personale and in every building marked private, when the user
+        keeps them away from external providers."""
         if not self.config.data.get("protect_personal_tower", True):
             return set()
-        return {r["path"] for r in self.index._rows("SELECT path FROM documents WHERE tower='personale'")}
+        slugs = self._private_slugs()
+        q = ",".join("?" * len(slugs))
+        return {r["path"] for r in self.index._rows(f"SELECT path FROM documents WHERE tower IN ({q})", tuple(slugs))}
 
     def _mark_personal(self, sources: list[dict]) -> list[dict]:
         personal = self._personal_paths()
         if not personal:
             return sources
-        ids = {r["id"] for r in self.index._rows("SELECT id FROM documents WHERE tower='personale'")}
+        slugs = self._private_slugs()
+        ids = {r["id"] for r in self.index._rows(
+            f"SELECT id FROM documents WHERE tower IN ({','.join('?' * len(slugs))})", tuple(slugs))}
         return [{**s, "private": True} if (s.get("path") in personal or s.get("doc_id") in ids) else s
                 for s in sources]
 

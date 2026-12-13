@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__
+from .castle import Castle, CastleError
 from .config import Settings, load_settings
 from .importer import ImportError_, Importer, skipped_path
 from .indexer import LIST_COLUMNS, Index
@@ -69,10 +70,17 @@ class Runtime:
         self.vault = Vault(settings.vault_dir)
         self.created_on_init = init_vault(self.vault)
         self.index = Index(settings.index_db, self.vault)
+        # THE LIVING CASTLE: buildings, rooms and shelves over the same index (castle.json in the vault)
+        self.castle = Castle(self.vault, self.index)
+        self.index.tower_rules = self.castle.rules
+        self.castle.data()
         self.knowledge = Knowledge(self.vault, self.index, settings.device_name)
         self.importer = Importer(self.knowledge, settings.state_dir / "import_staging")
+        self.importer.castle = self.castle
         # Intelligence layer (Phase 3): derived, per-device, rebuildable.
         self.ai = AI(settings.state_dir, self.index, self.knowledge, self.vault)
+        self.ai.private_towers = self.castle.private_slugs
+        self.ai.castle = self.castle
         self.librarian = Librarian(self.ai)
         self.memory = MemoryEngine(self.ai)
         self.relations = Relations(self.ai)
@@ -93,6 +101,7 @@ class Runtime:
         def loop():
             while not self._stop.wait(self.settings.scan_interval):
                 try:
+                    self.castle.data()           # picks up a castle.json synced from another device
                     self.index.scan()
                     self.ai.sync()  # chunks follow the index; only local embedders run automatically
                 except Exception as e:  # keep the watcher alive, surface the error
@@ -170,11 +179,50 @@ def ocr_available() -> bool:
 
 
 def _tower_counts(ix, live: str) -> list[dict]:
+    """Counts of the four original towers (kept for the existing interface)."""
     rows = {r["tower"]: r for r in ix._rows(
         f"SELECT tower, count(*) AS n, max(COALESCE(updated, created, '')) AS last FROM documents "
         f"WHERE {live} GROUP BY tower")}
     return [{"key": k, **TOWERS[k], "n": rows.get(k, {}).get("n", 0), "last": rows.get(k, {}).get("last") or None}
             for k in TOWERS]
+
+
+def _castle_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except KeyError:
+        raise HTTPException(404, "Luogo del castello non trovato")
+    except (CastleError, StorageError) as e:
+        raise HTTPException(400, str(e))
+
+
+class StructureIn(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    building_type: Optional[str] = None
+    primary_color: Optional[str] = None
+    secondary_color: Optional[str] = None
+    accent_color: Optional[str] = None
+    icon: Optional[str] = None
+    architecture_style: Optional[str] = None
+    size: Optional[str] = None
+    private: Optional[bool] = None
+    ai_assign: Optional[bool] = None
+    rules: Optional[dict] = None
+    relations: Optional[list[str]] = None
+    content_types: Optional[list[str]] = None
+    rooms: Optional[list[dict]] = None
+    floors: Optional[int] = None
+    rooms_per_floor: Optional[int] = None
+    room_names: Optional[list[str]] = None
+    position: Optional[dict] = None
+    order: Optional[int] = None
+
+
+class MoveIn(BaseModel):
+    x: Optional[float] = None
+    z: Optional[float] = None
+    auto: bool = False
 
 
 def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
@@ -405,19 +453,75 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
 
     @app.get("/api/towers/{key}")
     def tower(key: str, limit: int = Query(12, ge=1, le=200)):
-        k = normalize_tower(key)
-        if not k:
-            raise HTTPException(404, "Torre sconosciuta")
-        ix = get_rt().index
+        r = get_rt()
+        try:
+            s = r.castle.get(key)
+        except KeyError:
+            raise HTTPException(404, "Edificio sconosciuto")
+        k = s["slug"]
+        base = TOWERS.get(k) or {"label": s["name"], "short": s["name"], "description": s.get("description", ""),
+                                 "private": bool(s.get("private"))}
+        ix = r.index
         f = dict(tower=k, exclude_inbox=True)
         items, total = ix.query_docs(limit=limit, **f)
         return {
-            **TOWERS[k], "key": k, "total": total, "recent": items, "facets": ix.facets(**f),
+            **base, "key": k, "structure": r.castle.public(s), "total": total, "recent": items, "facets": ix.facets(**f),
             "favorites": ix.query_docs(limit=8, favorite=True, **f)[0],
             "projects": ix.query_docs(limit=8, type="project", **f)[0],
             "origins": ix._rows("SELECT tower_origin AS key, count(*) AS n FROM documents WHERE tower=? "
                                 "AND archived=0 AND COALESCE(type,'')!='system' GROUP BY tower_origin", (k,)),
         }
+
+    # -- the living castle: buildings, rooms, shelves -------------------------------------
+    @app.get("/api/castle")
+    def castle_summary(include_archived: bool = True):
+        return get_rt().castle.summary(include_archived)
+
+    @app.get("/api/castle/find")
+    def castle_find(q: str = Query(..., min_length=1, max_length=300)):
+        return get_rt().castle.find(q)
+
+    @app.get("/api/castle/suggestions")
+    def castle_suggestions():
+        return get_rt().castle.suggestions()
+
+    @app.get("/api/castle/locate/{doc_id}")
+    def castle_locate(doc_id: str):
+        return get_rt().castle.locate(doc_id)
+
+    @app.post("/api/castle/structures", status_code=201)
+    def castle_create(data: StructureIn):
+        return _castle_call(get_rt().castle.create, data.model_dump(exclude_none=True))
+
+    @app.get("/api/castle/structures/{slug}")
+    def castle_layout(slug: str):
+        return _castle_call(get_rt().castle.layout, slug)
+
+    @app.put("/api/castle/structures/{slug}")
+    def castle_update(slug: str, data: StructureIn):
+        return _castle_call(get_rt().castle.update, slug, data.model_dump(exclude_none=True))
+
+    @app.post("/api/castle/structures/{slug}/archive")
+    def castle_archive(slug: str):
+        return _castle_call(get_rt().castle.set_status, slug, "archived")
+
+    @app.post("/api/castle/structures/{slug}/restore")
+    def castle_restore(slug: str):
+        return _castle_call(get_rt().castle.set_status, slug, "active")
+
+    @app.delete("/api/castle/structures/{slug}")
+    def castle_delete(slug: str):
+        _castle_call(get_rt().castle.delete, slug)
+        return {"ok": True}
+
+    @app.post("/api/castle/structures/{slug}/move")
+    def castle_move(slug: str, data: MoveIn):
+        return _castle_call(get_rt().castle.move, slug, data.x, data.z, data.auto)
+
+    @app.get("/api/castle/structures/{slug}/rooms/{room_id}")
+    def castle_room(slug: str, room_id: str, shelf: Optional[str] = None, offset: int = Query(0, ge=0),
+                    per_shelf: int = Query(40, ge=1, le=200)):
+        return _castle_call(get_rt().castle.room, slug, room_id, per_shelf, shelf, offset)
 
     # -- dashboard ---------------------------------------------------------------
     @app.get("/api/activity")

@@ -25,7 +25,7 @@ import time
 import zipfile
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 from xml.etree import ElementTree as ET
 
 from . import extractors as ex
@@ -209,6 +209,32 @@ class Importer:
         self.k = knowledge
         self.staging = staging_dir
         self.staging.mkdir(parents=True, exist_ok=True)
+        self.castle = None          # set by the runtime: buildings added by the user
+
+    def _resolve_building(self, value) -> Optional[str]:
+        key = normalize_tower(value)
+        if key:
+            return key
+        if self.castle is not None:
+            raw = str(value or "").strip()
+            if raw in self.castle.rules()["slugs"]:
+                return raw
+        return None
+
+    def _suggest(self, filename: str, body: str, kind: str, stype) -> dict:
+        """The four towers' rule, unless a building added by the user fits better."""
+        base = suggest_tower(filename, body, kind, stype)
+        if self.castle is not None:
+            try:
+                custom = self.castle.suggest_structure(filename, body)
+            except Exception:
+                custom = None
+            if custom and (base["origin"] != "keywords" or custom["score"] > max(base.get("scores", {}).values() or [0])):
+                return custom
+        if base["origin"] == "default" and self.castle is not None:
+            base = {**base, "reason": base["reason"] + " Nessuna sezione corrisponde: puoi costruirne una nuova "
+                                                       "nel Laboratorio dell'Architetto."}
+        return base
 
     def _dir(self, token: str) -> Path:
         if not re.fullmatch(r"[a-f0-9]{24}", token or ""):
@@ -278,8 +304,8 @@ class Importer:
         d.mkdir(parents=True, exist_ok=True)
         (d / "original").write_bytes(data)
         stype = guess_type(name, kind, str(fm.get("type") or "") or None)
-        tower = suggest_tower(origin, body if kind not in MEDIA_KINDS else "", kind, stype)
-        explicit = normalize_tower(fm.get("tower"))
+        tower = self._suggest(origin, body if kind not in MEDIA_KINDS else "", kind, stype)
+        explicit = self._resolve_building(fm.get("tower"))
         if explicit:
             tower = {"tower": explicit, "origin": "explicit", "reason": "Il file indica già la torre nei metadati."}
         meta = {"token": token, "filename": name, "origin_path": origin if origin != name else None,
@@ -350,7 +376,7 @@ class Importer:
             if not (meta_file.parent / "original").exists():
                 continue
             meta.setdefault("staged_at", meta_file.stat().st_mtime)
-            meta.setdefault("suggested_tower", suggest_tower(meta.get("filename", ""), meta.get("body", ""),
+            meta.setdefault("suggested_tower", self._suggest(meta.get("filename", ""), meta.get("body", ""),
                                                              meta.get("kind", ""), meta.get("suggested_type")))
             items.append({"ok": True, **self._public(meta)})
         return sorted(items, key=lambda m: m.get("staged_at") or 0)
@@ -392,9 +418,9 @@ class Importer:
         extra: dict[str, Any] = {"source_hash": meta["hash"], "original_filename": meta["filename"]}
         if meta.get("origin_path"):
             extra["original_path"] = meta["origin_path"]
-        tower = normalize_tower(item.tower) if item.tower else None
+        tower = self._resolve_building(item.tower) if item.tower else None
         if item.tower and not tower:
-            raise ImportError_(f"Torre sconosciuta: {item.tower}")
+            raise ImportError_(f"Edificio sconosciuto: {item.tower}")
         if tower:
             extra["tower"] = tower
         if meta.get("info"):

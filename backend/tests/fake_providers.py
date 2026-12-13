@@ -35,6 +35,11 @@ def _structured_reply(prompt: str, schema: dict | None) -> dict:
             {"content": "Ha vinto un premio Nobel", "memory_type": "fact", "passage": "frase che non esiste nel testo",
              "confidence": 0.9, "valid_from": None, "temporal": "current", "related": []},
         ]}
+    if "rooms" in props:
+        return {"rooms": [{"name": "Stanza degli album", "floor": 0, "kind": "library", "keywords": ["album", "disco"]},
+                          {"name": "Archivio degli spartiti", "floor": 1, "kind": "archive", "keywords": ["spartit"]},
+                          {"name": "", "floor": 9, "kind": "boh"}],
+                "categories": ["Musica", "Inventata"], "tags": [], "reason": "Organizzazione per supporto."}
     if "relation" in props:
         return {"relation": "inspired_by", "direction": "a_to_b", "explanation": "Il passaggio A riprende B.", "confidence": 0.7}
     if "tags" in props:

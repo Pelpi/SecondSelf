@@ -165,7 +165,7 @@ def test_integrity_and_unknown_tower(client):
     assert not bad[1]["ok"] and "non supportato" in bad[1]["error"]
     ok = stage(c, ("nota.md", b"# Nota\ntesto\n", "text/markdown"))[0]
     r = c.post("/api/import/commit", json={"items": [{"token": ok["token"], "title": "Nota", "tower": "torre-x"}]}).json()
-    assert r[0]["status"] == "error" and "Torre sconosciuta" in r[0]["error"]
+    assert r[0]["status"] == "error" and "Edificio sconosciuto" in r[0]["error"]
 
 
 def test_zip_archive_and_folder_paths_skip_vcs_and_unsafe(client):

@@ -167,7 +167,38 @@ class Index:
             "state": "idle", "last_scan_at": None, "last_scan_ms": None,
             "last_changes": 0, "conflicts": [], "errors": [], "duplicate_ids": [],
         }
+        self.tower_rules = None          # set by the castle: callable returning its rules
         self._ensure_schema()
+
+    def _tower_rules(self):
+        try:
+            return self.tower_rules() if self.tower_rules else None
+        except Exception:                # a broken castle file must never stop indexing
+            return None
+
+    def retower(self, signature: str) -> int:
+        """Recompute every document's building after the castle's rules changed.
+
+        Only the derived columns `tower`/`tower_origin` change; no file is touched."""
+        with self.lock:
+            row = self.conn.execute("SELECT value FROM meta WHERE key='castle_sig'").fetchone()
+            if row and row[0] == signature:
+                return 0
+            rules = self._tower_rules()
+            changed = 0
+            for r in self.conn.execute("SELECT path, frontmatter, section, title, tags, type, tower FROM documents").fetchall():
+                try:
+                    fm = r["frontmatter"] if not isinstance(r["frontmatter"], str) else json.loads(r["frontmatter"] or "{}")
+                    tags = r["tags"] if not isinstance(r["tags"], str) else json.loads(r["tags"] or "[]")
+                except ValueError:
+                    continue
+                tower, origin = classify_tower(fm if isinstance(fm, dict) else {}, r["section"], r["title"], tags,
+                                               r["type"], rules)
+                self.conn.execute("UPDATE documents SET tower=?, tower_origin=? WHERE path=?", (tower, origin, r["path"]))
+                changed += tower != r["tower"]
+            self.conn.execute("INSERT OR REPLACE INTO meta VALUES ('castle_sig', ?)", (signature,))
+            self.conn.commit()
+            return changed
 
     # -- schema ----------------------------------------------------------------
     def _ensure_schema(self) -> None:
@@ -218,7 +249,7 @@ class Index:
         if type_ == "project" and status == "planned":
             status = "planning"
 
-        tower, tower_origin = classify_tower(fm, section, title, tags, type_)
+        tower, tower_origin = classify_tower(fm, section, title, tags, type_, self._tower_rules())
         values = {
             "tower": tower, "tower_origin": tower_origin,
             "path": rel, "id": doc_id, "has_id": has_id, "title": title, "type": type_,

@@ -184,6 +184,12 @@ class OrganizeIn(Approval):
     doc_id: str
 
 
+class StructurePlanIn(Approval):
+    name: str = Field(..., min_length=1, max_length=80)
+    description: str = Field("", max_length=500)
+    building_type: str = "house"
+
+
 class FieldsIn(BaseModel):
     fields: Optional[list[str]] = None
 
@@ -458,6 +464,11 @@ def build_router(get_rt: Callable) -> APIRouter:
     @r.post("/ops/organize")
     def organize(body: OrganizeIn):
         return guarded(get_rt().ops.organize, body.doc_id, body.approved, _ov(body.override))
+
+    @r.post("/ops/castle/organize")
+    def castle_organize(body: StructurePlanIn):
+        return guarded(get_rt().ops.organize_structure, body.name, body.description, body.building_type,
+                       body.approved, _ov(body.override))
 
     @r.get("/ops/organize")
     def organize_list():

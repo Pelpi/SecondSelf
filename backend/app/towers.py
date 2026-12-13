@@ -157,11 +157,26 @@ def _best(scores: dict[str, int]) -> Optional[str]:
 
 
 def classify(fm: dict, section: str, title: str = "", tags: Iterable[str] = (),
-             type_: Optional[str] = None) -> tuple[str, str]:
-    """(tower, origin) for a document. See the module docstring for the order."""
+             type_: Optional[str] = None, rules: Optional[dict] = None) -> tuple[str, str]:
+    """(building, origin) for a document. See the module docstring for the order.
+
+    `rules` (from the castle) adds the buildings built by the user: ``tower: <slug>``
+    names one of them explicitly, and their categories/tags rules come right after an
+    explicit choice. A slug of an archived building is ignored (its documents go back
+    to the building the rest of their metadata points to)."""
     explicit = normalize_key(fm.get("tower"))
     if explicit:
         return explicit, "explicit"
+    if rules:
+        raw = str(fm.get("tower") or "").strip()
+        if raw and raw in rules.get("slugs", ()):
+            return raw, "explicit"
+        if rules.get("custom"):
+            cat = _fold(str(fm.get("category") or "")).strip()
+            tagset = {_fold(str(t)).strip().lstrip("#") for t in tags}
+            for slug, cats, tg in rules["custom"]:
+                if (cat and cat in cats) or (tagset & tg):
+                    return slug, "rule"
     if section in SECTION_TOWER:
         return SECTION_TOWER[section], "section"
     by_words = _best(score_text([fm.get("category"), " ".join(map(str, tags)), title]))
