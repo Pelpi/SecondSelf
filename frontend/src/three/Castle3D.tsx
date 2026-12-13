@@ -14,6 +14,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdaptiveDpr, Html, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { Inhabitants, pingInteractive } from "./Inhabitants";
+import { AMBIENT, Atmosphere, animateWater, animateWind, lightsFor } from "./Atmosphere";
+import { useEnvironment, type Env, type Season } from "../lib/environment";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import type { TowerKey } from "../lib/api";
@@ -43,20 +45,29 @@ const DAY = {
   roof: "#e2804f", roofDeep: "#c9683d", water: "#84cfdb", crown: "#f1dda3", crownDeep: "#dfc07a", trunk: "#c98d92",
   path: "#d9d1dc", wood: "#a3765c", gold: "#d4ab62", grass: "#e4d290",
 };
-function usePalette() {
+// Seasonal colours of vegetation and ground (summer is the reference diorama).
+const SEASON: Record<Season, Partial<Record<keyof typeof DAY, string>>> = {
+  spring: { crown: "#f2c3cf", crownDeep: "#a9c47e", grass: "#dcdc98" },
+  summer: {},
+  autumn: { crown: "#eea052", crownDeep: "#c8562e", grass: "#dcc17f" },
+  winter: { crown: "#eef0f3", crownDeep: "#c3ccc9", grass: "#ebe9e4" },
+};
+function usePalette(env: Env) {
   const v = useThemeVersion();
   return useMemo(() => {
-    const dark = document.documentElement.classList.contains("dark");
+    const themeDark = document.documentElement.classList.contains("dark");
+    const dark = themeDark || env.phase === "night";
+    const DAYS = { ...DAY, ...SEASON[env.season], ...(env.weather === "snow" ? { sand: "#efeef0", sandDeep: "#dddce2", grass: "#f4f4f6", crown: "#f2f4f6" } : {}) };
     const night = new THREE.Color("#2c3552");
     const c = (hex: string) => dark ? new THREE.Color(hex).multiplyScalar(0.5).lerp(night, 0.28) : new THREE.Color(hex);
-    const out = Object.fromEntries(Object.entries(DAY).map(([k, h]) => [k, c(h)])) as Record<keyof typeof DAY, THREE.Color>;
+    const out = Object.fromEntries(Object.entries(DAYS).map(([k, h]) => [k, c(h)])) as Record<keyof typeof DAY, THREE.Color>;
     return {
-      dark, ...out, tint: c,
+      dark, themeDark, ...out, tint: c,
       // kept names used by the rest of the scene
       ivory: out.stoneLight, terracotta: out.roof, sky: pal("var(--bg)"),
       window: new THREE.Color(dark ? "#ffcf7a" : "#5b4f63"),
     };
-  }, [v]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [v, env.phase, env.season, env.weather]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Battlements along a polyline, one instanced mesh for the whole castle. */
@@ -186,17 +197,39 @@ function riverZ(x: number) {
   return 99;
 }
 
+/** Where the river meets the rim of the diorama (radius 27) going east: there it falls. */
+const FALL = (() => {
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [x1, z1] = RIVER[i], [x2, z2] = RIVER[i + 1];
+    if (Math.hypot(x1, z1) < 27 && Math.hypot(x2, z2) >= 27) {
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (Math.hypot(x1 + (x2 - x1) * m, z1 + (z2 - z1) * m) < 27) lo = m; else hi = m; }
+      return { x: x1 + (x2 - x1) * lo, z: z1 + (z2 - z1) * lo };
+    }
+  }
+  return null;
+})();
+
 function River({ p }: { p: Pal }) {
+  const water = useMemo(() => animateWater(new THREE.MeshStandardMaterial({ color: p.water, roughness: 0.25, metalness: 0.05,
+    emissive: p.water, emissiveIntensity: p.dark ? 0.12 : 0.08 })), [p]);
+  const fall = useMemo(() => animateWater(new THREE.MeshStandardMaterial({ color: p.water.clone().lerp(new THREE.Color("#ffffff"), 0.25),
+    roughness: 0.3, emissive: p.water, emissiveIntensity: p.dark ? 0.15 : 0.1, side: THREE.DoubleSide }), 1.4), [p]);
   return (
     <group>
+      {FALL && (
+        <group position={[FALL.x, -1.08, FALL.z]} rotation={[0, -Math.atan2(FALL.z, FALL.x) + Math.PI / 2, 0]}>
+          <mesh material={fall} position={[0, 0, 0.12]}><planeGeometry args={[2.6, 2.25, 1, 6]} /></mesh>
+          <mesh position={[0, -1.12, 0.6]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[1.3, 8]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.35} /></mesh>
+        </group>
+      )}
       {RIVER.slice(0, -1).map(([x1, z1], i) => {
         const [x2, z2] = RIVER[i + 1];
         const len = Math.hypot(x2 - x1, z2 - z1) + 1.6, ang = Math.atan2(z2 - z1, x2 - x1);
         return (
           <group key={i} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} rotation={[0, -ang, 0]}>
-            <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <mesh material={water} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
               <planeGeometry args={[len, 2.6]} />
-              <meshStandardMaterial color={p.water} roughness={0.25} metalness={0.05} emissive={p.water} emissiveIntensity={p.dark ? 0.12 : 0.08} />
             </mesh>
             {[-1.45, 1.45].map((o) => (
               <mesh key={o} position={[0, 0.06, o]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -214,6 +247,7 @@ function River({ p }: { p: Pal }) {
 /** Round, faceted low-poly trees: cream crowns on rose trunks. Two instanced meshes. */
 function Trees({ p, count, avoid }: { p: Pal; count: number; avoid: [number, number, number][] }) {
   const crowns = useRef<THREE.InstancedMesh>(null);
+  const crownMat = useMemo(() => animateWind(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 0.06), []);
   const trunks = useRef<THREE.InstancedMesh>(null);
   useEffect(() => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
@@ -242,9 +276,8 @@ function Trees({ p, count, avoid }: { p: Pal; count: number; avoid: [number, num
   }, [count, p, avoid]);
   return (
     <group>
-      <instancedMesh ref={crowns} args={[undefined, undefined, count]} castShadow receiveShadow>
+      <instancedMesh ref={crowns} args={[undefined, crownMat, count]} castShadow receiveShadow>
         <icosahedronGeometry args={[0.72, 0]} />
-        <meshStandardMaterial roughness={0.9} flatShading />
       </instancedMesh>
       <instancedMesh ref={trunks} args={[undefined, undefined, count]} castShadow>
         <cylinderGeometry args={[0.07, 0.11, 0.95, 5]} />
@@ -461,18 +494,32 @@ function Windows({ r, rows, y0, h, lit, n, p, color, sides }: {
   );
 }
 
+/** Turns its children around the pole with the wind. */
+function Wave({ children, seed }: { children: React.ReactNode; seed: number }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (!g.current) return;
+    const t = AMBIENT.time.value, w = AMBIENT.wind.value;
+    g.current.rotation.y = Math.sin(t * (2 + w) + seed) * 0.18 * w + Math.sin(t * 5.3 + seed * 2) * 0.05 * w;
+  });
+  return <group ref={g}>{children}</group>;
+}
 /** A flag on a pole. */
 const Flag = ({ x, y, z, c, glow, w = 0.5 }: { x: number; y: number; z: number; c: THREE.Color; glow: number; w?: number }) => (
   <group position={[x, y, z]}>
     <mesh position={[0, 0.45, 0]}><cylinderGeometry args={[0.022, 0.022, 0.9, 4]} /><meshStandardMaterial color="#8a6a55" /></mesh>
-    <mesh position={[w / 2 + 0.02, 0.72, 0]}><planeGeometry args={[w, w * 0.6]} /><meshStandardMaterial color={c} side={THREE.DoubleSide} emissive={c} emissiveIntensity={glow} /></mesh>
+    <Wave seed={x * 3 + z}>
+      <mesh position={[w / 2 + 0.02, 0.72, 0]}><planeGeometry args={[w, w * 0.6]} /><meshStandardMaterial color={c} side={THREE.DoubleSide} emissive={c} emissiveIntensity={glow} /></mesh>
+    </Wave>
   </group>
 );
 /** A triangular pennant. */
 const Pennant = ({ x, y, z, c, a }: { x: number; y: number; z: number; c: THREE.Color; a: number }) => (
   <group position={[x, y, z]} rotation={[0, a, 0]}>
     <mesh position={[0, 0.35, 0]}><cylinderGeometry args={[0.018, 0.018, 0.7, 4]} /><meshStandardMaterial color="#8a6a55" /></mesh>
-    <mesh position={[0.17, 0.58, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.1, 0.34, 3]} /><meshStandardMaterial color={c} flatShading side={THREE.DoubleSide} /></mesh>
+    <Wave seed={a * 5}>
+      <mesh position={[0.17, 0.58, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.1, 0.34, 3]} /><meshStandardMaterial color={c} flatShading side={THREE.DoubleSide} /></mesh>
+    </Wave>
   </group>
 );
 
@@ -831,10 +878,21 @@ const Castle3D = forwardRef<CastleHandle, {
   const [wrap, active] = useActive<HTMLDivElement>();
   const labels = useRef<HTMLDivElement>(null!);
   const controls = useRef<OrbitControlsImpl | null>(null);
-  const p = usePalette();
+  const [, env] = useEnvironment();
+  const p = usePalette(env);
+  const lt = lightsFor(env, p.themeDark);
   const weak = useMemo(() => lowPower(), []);
-  const [quality, setQuality] = useState<"high" | "low">(weak ? "low" : "high");
-  const reduce = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const [autoQuality, setQuality] = useState<"high" | "low">(weak ? "low" : "high");
+  // Quality: "auto" adapts to the machine; the others are the user's choice.
+  const quality = env.quality === "auto" ? autoQuality : env.quality === "performance" ? "low" : "high";
+  const level = env.quality === "performance" || (env.quality === "auto" && autoQuality === "low") ? 0.3 : env.quality === "balanced" ? 0.6 : 1;
+  const reduce = env.effects !== "full";
+  const fogColor = lt.night ? (p.themeDark ? p.sky : new THREE.Color("#232a40")) : env.phase === "sunset" ? new THREE.Color("#f0c2a8")
+    : env.phase === "morning" ? new THREE.Color("#f6e3d2") : p.sky;
+  const skyTint = lt.night && !p.themeDark ? "linear-gradient(#141a2e, #2a3150 60%, #3a3d58)"
+    : env.phase === "sunset" ? "linear-gradient(rgba(255,170,120,0.35), rgba(255,210,170,0.15) 55%, transparent)"
+    : env.phase === "morning" ? "linear-gradient(rgba(255,220,190,0.3), transparent 60%)"
+    : env.weather === "rain" || env.weather === "storm" ? "linear-gradient(rgba(90,100,120,0.35), transparent 70%)" : "none";
   const [hover, setHoverState] = useState<string | null>(null);
   const [fly, setFly] = useState<Flight | null>(null);
   const [fade, setFade] = useState(false);
@@ -873,22 +931,24 @@ const Castle3D = forwardRef<CastleHandle, {
   }, [fly, onOpen, bySlug]);
 
   return (
-    <div ref={wrap} className="relative h-full w-full" onPointerDown={() => { setIdle(false); pingInteractive(); }} onWheel={pingInteractive}>
-      <Canvas frameloop={active ? "always" : "never"} dpr={[1, quality === "high" ? 1.75 : 1]} shadows={quality === "high"}
+    <div ref={wrap} className="relative h-full w-full" style={{ background: skyTint }} onPointerDown={() => { setIdle(false); pingInteractive(); }} onWheel={pingInteractive}>
+      <Canvas frameloop={active ? "always" : "never"} dpr={[1, level === 1 ? 1.75 : level > 0.5 ? 1.25 : 1]} shadows={quality === "high"}
         camera={{ position: [24, 24, 30], fov: 30, near: 0.2, far: 180 }}
         gl={{ antialias: quality === "high", alpha: true, powerPreference: weak ? "low-power" : "default" }}
         onCreated={({ gl }) => { gl.shadowMap.type = THREE.PCFSoftShadowMap; }}>
-        <PerformanceMonitor onDecline={() => setQuality("low")} />
+        {env.quality === "auto" && <PerformanceMonitor onDecline={() => setQuality("low")} />}
         <AdaptiveDpr pixelated={false} />
-        <fog attach="fog" args={[p.sky, p.dark ? 44 : 50, p.dark ? 95 : 110]} />
-        <hemisphereLight args={[p.dark ? "#8ea3c2" : "#fff3e2", p.dark ? "#1a1d22" : "#e8c3c4", p.dark ? 0.5 : 1.15]} />
-        <ambientLight intensity={p.dark ? 0.14 : 0.3} />
-        <directionalLight position={p.dark ? [-14, 22, -8] : [-10, 24, 14]} intensity={p.dark ? 0.6 : 2.1}
-          color={p.dark ? "#a9bbdd" : "#fff0da"} castShadow={quality === "high"}
-          shadow-mapSize={[1536, 1536]} shadow-camera-left={-24} shadow-camera-right={24} shadow-camera-top={24}
+        <fog attach="fog" args={[fogColor, lt.fog[0], lt.fog[1]]} />
+        <hemisphereLight args={[lt.sky, lt.ground, lt.hemi]} />
+        <ambientLight intensity={lt.amb} />
+        <directionalLight position={[...lt.pos]} intensity={lt.sunI}
+          color={lt.sun} castShadow={quality === "high"}
+          shadow-mapSize={level === 1 ? [1536, 1536] : [1024, 1024]} shadow-camera-left={-24} shadow-camera-right={24} shadow-camera-top={24}
           shadow-camera-bottom={-24} shadow-bias={-0.0004} />
         <Land p={p} />
-        <Trees p={p} count={quality === "high" ? 90 : 45} avoid={avoid} />
+        <Trees p={p} count={Math.round(90 * Math.max(level, 0.5))} avoid={avoid} />
+        <Atmosphere env={env} night={lt.night} level={level} chimney={[0.8, Y0 + 4.35, -0.9]}
+          lanterns={[[-0.95, Y0, R + 0.9], [0.95, Y0, R + 0.9], [-1.05, 0.04, R + 4.6], [1.05, 0.04, R + 4.6], [-1.15, 0.04, 9.6], [1.15, 0.04, 9.6]]} />
         <Walls p={p} />
         <Keep p={p} onOpen={() => open("keep")} hover={hover === "keep"} setHover={(h) => setHover(h ? "keep" : null)} labels={labels} total={data.total} />
         <Inhabitants active={active} labels={labels} wood={p.wood} reduce={reduce} />

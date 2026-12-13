@@ -27,6 +27,8 @@ import { AnimatedNumber, Button, DocRow, Empty, Kbd, Loading, PriorityBadge, Pro
 import type { CastleData, CastleHandle } from "../three/Castle3D";
 
 const Castle3D = lazy(() => import("../three/Castle3D"));
+import { EnvControl } from "../components/EnvControl";
+import { useEnvironment } from "../lib/environment";
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -77,6 +79,7 @@ export function Dashboard() {
   useDataChanged(useCallback(() => { reload(); loadShelves(); }, [reload, loadShelves]));
   const [recentTab, setRecentTab] = useState<"modified" | "created">("modified");
   const webgl = useMemo(() => hasWebGL(), []);
+  const [envSettings] = useEnvironment();
   const castle = useRef<CastleHandle>(null);
   const [dragging, setDragging] = useState(false);
   const [target, setTarget] = useState<Target>(null);
@@ -132,13 +135,14 @@ export function Dashboard() {
         <div className="absolute inset-0 bg-[radial-gradient(110%_90%_at_55%_45%,var(--surface),var(--bg)_75%)]" />
         <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.4, ease }}
           className="absolute inset-0">
-          {webgl ? (
+          {webgl && envSettings.view === "3d" ? (
             <Suspense fallback={<div className="absolute inset-0 px-6 pt-16"><CastleFallback data={castleData} onOpen={openTower} dropTarget={target} /></div>}>
               <Castle3D ref={castle} data={castleData} onOpen={openTower} dropTarget={target} />
             </Suspense>
           ) : <div className="absolute inset-0 px-6 pt-16"><CastleFallback data={castleData} onOpen={openTower} dropTarget={target} /></div>}
         </motion.div>
         <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-bg/70 to-transparent" />
+        <div className="absolute right-5 top-16 z-20 md:right-8"><EnvControl webgl={webgl} /></div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-bg to-transparent" />
 
         {dragging && (
