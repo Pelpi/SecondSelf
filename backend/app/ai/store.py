@@ -208,6 +208,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "excluded_sections": [],         # never sent to an external provider
     "connected_max_sources": 12,     # data-scope cap per operation in connected mode
     "maintenance_ai": False,         # AI checks in Library Maintenance (never scheduled)
+    "protect_personal_tower": True,  # Torre Personale never sent to an external provider
+    "generation": {                  # local generation parameters (Ollama); None = model default
+        "temperature": None, "num_ctx": None, "keep_alive": None, "max_concurrency": 1,
+    },
 }
 
 

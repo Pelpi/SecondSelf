@@ -61,6 +61,18 @@ class SettingsIn(BaseModel):
     excluded_sections: Optional[list[str]] = None
     connected_max_sources: Optional[int] = Field(None, ge=1, le=60)
     maintenance_ai: Optional[bool] = None
+    protect_personal_tower: Optional[bool] = None
+    generation: Optional["GenerationIn"] = None
+
+
+class GenerationIn(BaseModel):
+    temperature: Optional[float] = Field(None, ge=0, le=2)
+    num_ctx: Optional[int] = Field(None, ge=512, le=131072)
+    keep_alive: Optional[str] = Field(None, pattern=r"^(-1|0|\d+[smh]?)$")
+    max_concurrency: int = Field(1, ge=1, le=8)
+
+
+SettingsIn.model_rebuild()
 
 
 class ProviderIn(BaseModel):
@@ -237,6 +249,12 @@ def build_router(get_rt: Callable) -> APIRouter:
             a.config.data["connected_max_sources"] = body.connected_max_sources
         if body.maintenance_ai is not None:
             a.config.data["maintenance_ai"] = body.maintenance_ai
+        if body.protect_personal_tower is not None:
+            a.config.data["protect_personal_tower"] = body.protect_personal_tower
+            a.store.audit("privacy.personal_tower", detail="Torre Personale " + (
+                "esclusa dai provider esterni" if body.protect_personal_tower else "inviabile ai provider esterni"))
+        if body.generation is not None:
+            a.config.data["generation"] = body.generation.model_dump()
         a.config.save()
         return a.status()
 

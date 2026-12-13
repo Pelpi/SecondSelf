@@ -16,9 +16,10 @@ from pathlib import PurePosixPath
 from typing import Any, Optional
 
 from .schema import INBOX_STATUSES, SECTIONS, TYPE_LABELS_IT
+from .towers import classify as classify_tower
 from .storage import Vault, is_conflict_file, is_internal, parse, sha, slugify
 
-INDEX_VERSION = 6
+INDEX_VERSION = 7
 WIKILINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|([^\]]+))?\]\]")
 TASK_RE = re.compile(r"^\s*[-*+]\s+\[( |x|X)\]\s+(.+?)\s*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
@@ -40,8 +41,10 @@ CREATE TABLE IF NOT EXISTS documents (
     inbox_status TEXT, source_hash TEXT,
     tasks_total INTEGER, tasks_done INTEGER, progress INTEGER,
     section TEXT, tags TEXT, excerpt TEXT, frontmatter TEXT, body TEXT,
-    word_count INTEGER, mtime_ns INTEGER, size INTEGER, hash TEXT, parse_error TEXT
+    word_count INTEGER, mtime_ns INTEGER, size INTEGER, hash TEXT, parse_error TEXT,
+    tower TEXT, tower_origin TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_doc_tower ON documents(tower);
 CREATE INDEX IF NOT EXISTS idx_doc_id ON documents(id);
 CREATE INDEX IF NOT EXISTS idx_doc_type ON documents(type);
 CREATE INDEX IF NOT EXISTS idx_doc_section ON documents(section);
@@ -69,7 +72,7 @@ INSERT_COLUMNS = (
     "created", "updated", "event_date", "identity_aspect", "priority", "start_date", "target_date",
     "favorite", "archived", "inbox_status", "source_hash", "tasks_total", "tasks_done", "progress",
     "section", "tags", "excerpt", "frontmatter", "body", "word_count", "mtime_ns", "size", "hash",
-    "parse_error",
+    "parse_error", "tower", "tower_origin",
 )
 LIST_FIELDS = [c for c in INSERT_COLUMNS if c not in ("frontmatter", "body", "size", "hash", "source_hash")]
 LIST_COLUMNS = ", ".join(LIST_FIELDS)
@@ -85,7 +88,7 @@ SORTS = {
     "modified": "mtime_ns DESC",
 }
 FILTER_COLUMNS = ("section", "type", "status", "inbox_status", "category", "identity_aspect",
-                  "favorite", "archived", "created", "updated", "path")
+                  "favorite", "archived", "created", "updated", "path", "tower")
 
 
 def _excerpt(body: str, n: int = 220) -> str:
@@ -215,7 +218,9 @@ class Index:
         if type_ == "project" and status == "planned":
             status = "planning"
 
+        tower, tower_origin = classify_tower(fm, section, title, tags, type_)
         values = {
+            "tower": tower, "tower_origin": tower_origin,
             "path": rel, "id": doc_id, "has_id": has_id, "title": title, "type": type_,
             "category": _s(fm.get("category")), "status": status, "confidence": _s(fm.get("confidence")),
             "source": _s(fm.get("source")), "created": _s(fm.get("created")), "updated": _s(fm.get("updated")),
@@ -375,6 +380,7 @@ class Index:
         self._in(f"{a}status", split(f.get("status")), where, params)
         self._in(f"{a}inbox_status", split(f.get("inbox_status")), where, params)
         self._in(f"{a}confidence", split(f.get("confidence")), where, params)
+        self._in(f"{a}tower", split(f.get("tower")), where, params)
         if f.get("category"):
             where.append(f"{a}category=? COLLATE NOCASE"); params.append(f["category"])
         for tag in split(f.get("tag")):  # every selected tag must be present
@@ -423,6 +429,8 @@ class Index:
                                      f"GROUP BY lower(category) ORDER BY n DESC", p),
             "tags": self._rows(f"SELECT t.tag AS key, count(*) AS n FROM tags t WHERE t.path IN "
                                f"(SELECT path FROM documents{where}) GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT 300", p),
+            "towers": self._rows(f"SELECT tower AS key, count(*) AS n FROM documents{where} "
+                                 f"GROUP BY tower ORDER BY n DESC", p),
             "confidences": self._rows(f"SELECT confidence AS key, count(*) AS n FROM documents{where} "
                                       f"GROUP BY confidence ORDER BY n DESC", p),
         }
@@ -447,7 +455,7 @@ class Index:
 
     def graph(self, include_archived: bool = False) -> dict:
         nodes = self._rows(
-            "SELECT id, title, type, section, status, archived, favorite, category FROM documents "
+            "SELECT id, title, type, section, status, archived, favorite, category, tower FROM documents "
             "WHERE COALESCE(type,'') != 'system'" + ("" if include_archived else " AND archived=0"))
         by_id = {n["id"]: n for n in nodes}
         by_title = {n["title"].lower(): n["id"] for n in nodes}

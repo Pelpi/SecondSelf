@@ -21,21 +21,41 @@ import posixpath
 import re
 import secrets
 import shutil
+import time
 import zipfile
 from datetime import date
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
+from . import extractors as ex
+from .extractors import AUDIO_EXT, CODE_LANG, IMAGE_EXT, VIDEO_EXT
 from .knowledge import TYPE_DEFAULT_SECTION, Knowledge
+from .towers import TOWERS, normalize_key as normalize_tower, suggest as suggest_tower
 from .schema import SECTIONS, DocumentIn, ImportItem, KType
 from .storage import parse, slugify
 
 SUPPORTED = {".md": "markdown", ".markdown": "markdown", ".txt": "text", ".pdf": "pdf",
-             ".docx": "docx", ".json": "json", ".csv": "csv"}
+             ".docx": "docx", ".json": "json", ".csv": "csv",
+             ".html": "html", ".htm": "html", ".jsonl": "jsonl", ".ndjson": "jsonl", ".xlsx": "xlsx",
+             ".svg": "svg"}
+SUPPORTED.update({e: "image" for e in IMAGE_EXT})
+SUPPORTED.update({e: "audio" for e in AUDIO_EXT})
+SUPPORTED.update({e: "video" for e in VIDEO_EXT})
+SUPPORTED.update({e: "code" for e in CODE_LANG if e not in SUPPORTED})
+ARCHIVE_EXT = {".zip"}
 ASSET_KIND = {"pdf": "pdf", "docx": "documents", "json": "documents", "csv": "documents",
-              "markdown": "documents", "text": "documents"}
+              "markdown": "documents", "text": "documents", "html": "documents", "jsonl": "documents",
+              "xlsx": "documents", "image": "images", "svg": "images", "audio": "audio", "video": "video",
+              "code": "code"}
+BINARY_KINDS = ("pdf", "docx", "xlsx", "image", "svg", "audio", "video")
+MEDIA_KINDS = ("image", "svg", "audio", "video")       # the document *is* the original: always kept
 MAX_BYTES = 50 * 1024 * 1024
+MAX_MEDIA_BYTES = 300 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 2000
+MAX_ARCHIVE_TOTAL = 1024 * 1024 * 1024
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "__MACOSX", ".idea", ".vscode", "dist",
+             "build", ".next", "target", ".svn", ".hg"}
 MAX_TABLE_ROWS = 300
 MAX_CODE_CHARS = 200_000
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -173,7 +193,14 @@ def guess_type(filename: str, kind: str, fm_type: str | None) -> str:
                      (("obiettiv", "goal"), "goal"), (("diario", "journal"), "experience")):
         if any(w in n for w in words):
             return t
-    return "reference" if kind in ("pdf", "docx", "csv", "json") else "knowledge"
+    return "reference" if kind in ("pdf", "docx", "csv", "json", "jsonl", "xlsx", "html", "code") + MEDIA_KINDS \
+        else "knowledge"
+
+
+def skipped_path(path: str) -> bool:
+    """Paths never imported from folders, repositories or archives (VCS data, dependencies, hidden files)."""
+    parts = [p for p in path.replace("\\", "/").split("/") if p]
+    return any(p in SKIP_DIRS for p in parts[:-1]) or (bool(parts) and parts[-1].startswith("."))
 
 
 # -- importer ---------------------------------------------------------------------------------
@@ -189,50 +216,151 @@ class Importer:
         return self.staging / token
 
     def stage(self, filename: str, data: bytes) -> dict[str, Any]:
-        name = Path(filename).name or "file"
+        """Stage one file. `filename` may contain a relative folder path (folder or archive import)."""
+        origin = filename.replace("\\", "/").strip("/")
+        name = Path(origin).name or "file"
         ext = Path(name).suffix.lower()
         kind = SUPPORTED.get(ext)
         if not kind:
-            raise ImportError_(f"Formato non supportato: {ext or 'sconosciuto'} "
-                               f"(supportati: {', '.join(sorted(SUPPORTED))}).")
-        if len(data) > MAX_BYTES:
-            raise ImportError_("File troppo grande (massimo 50 MB).")
+            raise ImportError_(f"Formato non supportato: {ext or 'sconosciuto'}.")
+        limit = MAX_MEDIA_BYTES if kind in ("audio", "video") else MAX_BYTES
+        if len(data) > limit:
+            raise ImportError_(f"File troppo grande (massimo {limit // (1024 * 1024)} MB).")
+        if not data:
+            raise ImportError_("Il file è vuoto.")
+        problem = ex.integrity(ext, data)
+        if problem:
+            raise ImportError_(problem)
         file_hash = hashlib.sha256(data).hexdigest()
-        title, fm, warnings = Path(name).stem.replace("_", " ").replace("-", " ").strip(), {}, []
-        if kind == "markdown":
-            parsed = parse(decode_text(data))
-            fm, body = parsed.frontmatter, parsed.body
-            if parsed.error:
-                warnings.append(parsed.error)
-            h1 = re.search(r"^#\s+(.+)$", body, re.M)
-            title = str(fm.get("title") or (h1.group(1) if h1 else title))
-        elif kind == "text":
-            body = decode_text(data)
-        elif kind == "pdf":
-            body, warnings = extract_pdf(data)
-        elif kind == "docx":
-            body, warnings = extract_docx(data)
-            h1 = re.search(r"^#\s+(.+)$", body, re.M)
-            title = h1.group(1) if h1 else title
-        elif kind == "csv":
-            body, warnings = extract_csv(data)
-        else:
-            body, warnings = extract_json(data)
+        title, fm, warnings, info = Path(name).stem.replace("_", " ").replace("-", " ").strip(), {}, [], {}
+        try:
+            if kind == "markdown":
+                parsed = parse(decode_text(data))
+                fm, body = parsed.frontmatter, parsed.body
+                if parsed.error:
+                    warnings.append(parsed.error)
+                h1 = re.search(r"^#\s+(.+)$", body, re.M)
+                title = str(fm.get("title") or (h1.group(1) if h1 else title))
+            elif kind == "text":
+                body = decode_text(data)
+            elif kind == "pdf":
+                body, warnings = extract_pdf(data)
+            elif kind == "docx":
+                body, warnings = extract_docx(data)
+                h1 = re.search(r"^#\s+(.+)$", body, re.M)
+                title = h1.group(1) if h1 else title
+            elif kind == "csv":
+                body, warnings = extract_csv(data)
+            elif kind == "json":
+                body, warnings = extract_json(data)
+            elif kind == "html":
+                body, warnings, info, page_title = ex.extract_html(data, decode_text)
+                title = page_title or title
+            elif kind == "jsonl":
+                body, warnings, info = ex.extract_jsonl(data, decode_text)
+            elif kind == "xlsx":
+                body, warnings, info = ex.extract_xlsx(data)
+            elif kind == "code":
+                body, warnings, info = ex.extract_code(data, ext, decode_text)
+                title = name
+            elif kind == "image":
+                body, warnings, info = ex.extract_image(data, ext)
+            elif kind == "svg":
+                body, warnings, info, svg_title = ex.extract_svg(data, decode_text)
+                title = svg_title or title
+            else:
+                body, warnings, info = ex.extract_media(data, ext, kind)
+        except ValueError as e:
+            raise ImportError_(str(e))
 
         token = file_hash[:16] + secrets.token_hex(4)
         d = self.staging / token
         d.mkdir(parents=True, exist_ok=True)
         (d / "original").write_bytes(data)
         stype = guess_type(name, kind, str(fm.get("type") or "") or None)
-        meta = {"token": token, "filename": name, "kind": kind, "size": len(data), "hash": file_hash,
-                "title": title[:200] or name, "body": body, "frontmatter": fm, "warnings": warnings,
-                "suggested_type": stype, "suggested_section": TYPE_DEFAULT_SECTION.get(stype, "03_KNOWLEDGE")}
+        tower = suggest_tower(origin, body if kind not in MEDIA_KINDS else "", kind, stype)
+        explicit = normalize_tower(fm.get("tower"))
+        if explicit:
+            tower = {"tower": explicit, "origin": "explicit", "reason": "Il file indica già la torre nei metadati."}
+        meta = {"token": token, "filename": name, "origin_path": origin if origin != name else None,
+                "kind": kind, "size": len(data), "hash": file_hash, "staged_at": time.time(),
+                "title": title[:200] or name, "body": body, "frontmatter": fm, "warnings": warnings, "info": info,
+                "suggested_type": stype, "suggested_section": TYPE_DEFAULT_SECTION.get(stype, "03_KNOWLEDGE"),
+                "suggested_tower": tower}
         (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        dup = self.k.index.find_by_source_hash(file_hash)
+        return self._public(meta)
+
+    def _public(self, meta: dict) -> dict[str, Any]:
+        dup = self.k.index.find_by_source_hash(meta["hash"])
+        body = meta["body"]
         return {**{k: v for k, v in meta.items() if k not in ("body", "frontmatter")},
                 "preview": body[:4000], "chars": len(body),
-                "keep_attachment_default": kind in ("pdf", "docx", "csv", "json"),
+                "keep_attachment_default": meta["kind"] in BINARY_KINDS + ("csv", "json", "jsonl", "html", "code"),
+                "keep_attachment_required": meta["kind"] in MEDIA_KINDS,
                 "duplicate_of": {"id": dup["id"], "title": dup["title"]} if dup else None}
+
+    def stage_archive(self, filename: str, data: bytes) -> list[dict[str, Any]]:
+        """Expand a ZIP archive and stage every supported file inside it, with safety limits.
+
+        The archive itself is never written to the vault; each extracted file keeps its
+        path inside the archive as `origin_path`."""
+        problem = ex.integrity(".zip", data)
+        if problem:
+            raise ImportError_(problem)
+        z = zipfile.ZipFile(io.BytesIO(data))
+        infos = [i for i in z.infolist() if not i.is_dir()]
+        if len(infos) > MAX_ARCHIVE_ENTRIES:
+            raise ImportError_(f"Archivio con troppi file ({len(infos)}; massimo {MAX_ARCHIVE_ENTRIES}).")
+        if sum(i.file_size for i in infos) > MAX_ARCHIVE_TOTAL:
+            raise ImportError_("Archivio troppo grande una volta estratto (massimo 1 GB).")
+        base = Path(filename).stem
+        out: list[dict[str, Any]] = []
+        for i in infos:
+            inner = i.filename.replace("\\", "/")
+            label = f"{base}/{inner}"
+            if inner.startswith("/") or ".." in inner.split("/"):
+                out.append({"ok": False, "filename": label, "error": "Percorso non sicuro: ignorato."})
+                continue
+            if skipped_path(inner):
+                continue
+            ext = Path(inner).suffix.lower()
+            if ext in ARCHIVE_EXT:
+                out.append({"ok": False, "filename": label, "error": "Archivi annidati non vengono estratti."})
+                continue
+            if ext not in SUPPORTED:
+                out.append({"ok": False, "filename": label, "error": f"Formato non supportato: {ext or 'nessuna estensione'}."})
+                continue
+            if i.file_size > MAX_MEDIA_BYTES or (i.compress_size and i.file_size / i.compress_size > 200):
+                out.append({"ok": False, "filename": label, "error": "File sospetto o troppo grande: ignorato."})
+                continue
+            try:
+                out.append({"ok": True, **self.stage(label, z.read(i))})
+            except ImportError_ as e:
+                out.append({"ok": False, "filename": label, "error": str(e)})
+        return out
+
+    def pending(self) -> list[dict[str, Any]]:
+        """Files staged but not yet committed or discarded (e.g. after an interruption): resumable."""
+        items = []
+        for meta_file in self.staging.glob("*/meta.json"):
+            try:
+                meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not (meta_file.parent / "original").exists():
+                continue
+            meta.setdefault("staged_at", meta_file.stat().st_mtime)
+            meta.setdefault("suggested_tower", suggest_tower(meta.get("filename", ""), meta.get("body", ""),
+                                                             meta.get("kind", ""), meta.get("suggested_type")))
+            items.append({"ok": True, **self._public(meta)})
+        return sorted(items, key=lambda m: m.get("staged_at") or 0)
+
+    def text_for(self, token: str) -> dict[str, Any]:
+        """Staged text (for an optional AI classification through the privacy guard)."""
+        d = self._dir(token)
+        if not (d / "meta.json").exists():
+            raise ImportError_("Anteprima scaduta o già importata: ricarica il file.")
+        return json.loads((d / "meta.json").read_text(encoding="utf-8"))
 
     def discard(self, token: str) -> None:
         shutil.rmtree(self._dir(token), ignore_errors=True)
@@ -262,16 +390,27 @@ class Importer:
 
         body = meta["body"].rstrip() + "\n"
         extra: dict[str, Any] = {"source_hash": meta["hash"], "original_filename": meta["filename"]}
+        if meta.get("origin_path"):
+            extra["original_path"] = meta["origin_path"]
+        tower = normalize_tower(item.tower) if item.tower else None
+        if item.tower and not tower:
+            raise ImportError_(f"Torre sconosciuta: {item.tower}")
+        if tower:
+            extra["tower"] = tower
+        if meta.get("info"):
+            extra["media"] = meta["info"]
         # keep useful metadata of imported Markdown (never its id: a new identity is assigned)
         for k, v in (meta.get("frontmatter") or {}).items():
             if k not in ("id", "title", "type", "category", "tags", "created", "updated", "source",
-                         "confidence", "schema_version", "related"):
+                         "confidence", "schema_version", "related", "tower"):
                 extra.setdefault(k, v)
         footer = [f"\n## Fonte\n", f"- Importato il {date.today().isoformat()} da `{meta['filename']}`"]
-        if item.keep_attachment:
+        if item.keep_attachment or meta["kind"] in MEDIA_KINDS:
             asset = self._store_asset(meta, d / "original")
             extra["attachments"] = [asset]
             rel_link = posixpath.relpath(asset, item.section)
+            if meta["kind"] in ("image", "svg"):
+                body = f"![{meta['filename']}]({rel_link.replace(' ', '%20')})\n\n" + body
             footer.append(f"- File originale: [{meta['filename']}]({rel_link.replace(' ', '%20')})")
         body += "\n".join(footer) + "\n"
         doc = self.k.create(DocumentIn(

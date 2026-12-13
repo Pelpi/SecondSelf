@@ -19,15 +19,16 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings, load_settings
-from .importer import ImportError_, Importer
+from .importer import ImportError_, Importer, skipped_path
 from .indexer import Index
 from .knowledge import ConflictError, Knowledge, NotFound
 from .schema import (CAPTURE_KINDS, GENERIC_STATUSES, IDENTITY_ASPECTS, INBOX_STATUSES, PRIORITIES,
                      PROJECT_STATUSES, RELATION_TYPES, SECTIONS, CaptureIn, Confidence, ConvertIn,
                      DocumentIn, DocumentUpdate, ImportItem, KType, PatchIn, RelationIn, TaskToggleIn)
 from .storage import StorageError, Vault
+from .towers import TOWERS, describe as describe_towers, normalize_key as normalize_tower
 from .vault_init import init_vault, onboarding_candidates, onboarding_document
-from .ai.api import build_router as build_ai_router
+from .ai.api import build_router as build_ai_router, guarded as ai_guarded
 from .ai.bridge import ContextBridge
 from .ai.conv_import import ConversationImporter
 from .ai.maintenance import Maintenance
@@ -137,6 +138,25 @@ def _call(fn, *args, **kwargs):
         raise HTTPException(400, str(e))
 
 
+class ClassifyIn(BaseModel):
+    approved: bool = False
+    override: Optional[dict] = None
+
+
+def ocr_available() -> bool:
+    import importlib.util
+    import shutil as _sh
+    return bool(importlib.util.find_spec("pytesseract") and importlib.util.find_spec("PIL") and _sh.which("tesseract"))
+
+
+def _tower_counts(ix, live: str) -> list[dict]:
+    rows = {r["tower"]: r for r in ix._rows(
+        f"SELECT tower, count(*) AS n, max(COALESCE(updated, created, '')) AS last FROM documents "
+        f"WHERE {live} GROUP BY tower")}
+    return [{"key": k, **TOWERS[k], "n": rows.get(k, {}).get("n", 0), "last": rows.get(k, {}).get("last") or None}
+            for k in TOWERS]
+
+
 def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     """`runtime` may be injected (tests); otherwise it is built at startup."""
     global rt
@@ -178,7 +198,7 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
             "project_statuses": PROJECT_STATUSES, "generic_statuses": GENERIC_STATUSES,
             "inbox_statuses": INBOX_STATUSES, "priorities": PRIORITIES,
             "relation_types": RELATION_TYPES, "capture_kinds": list(CAPTURE_KINDS),
-            "identity_aspects": IDENTITY_ASPECTS,
+            "identity_aspects": IDENTITY_ASPECTS, "towers": describe_towers(),
         }
 
     # -- documents -------------------------------------------------------------
@@ -188,9 +208,10 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                        aspect: Optional[str] = None, category: Optional[str] = None,
                        inbox_status: Optional[str] = None, favorite: bool = False,
                        archived: str = "exclude", sort: str = "updated",
-                       limit: int = Query(200, ge=1, le=20000), include_system: bool = False):
+                       limit: int = Query(200, ge=1, le=20000), include_system: bool = False,
+                       tower: Optional[str] = None):
         return get_rt().index.list_docs(section, type, status, tag, aspect, sort, limit,
-                                        exclude_system=not include_system, category=category,
+                                        exclude_system=not include_system, category=category, tower=tower,
                                         inbox_status=inbox_status, favorite=favorite, archived=archived)
 
     @app.get("/api/library")
@@ -198,8 +219,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                 section: Optional[str] = None, favorite: bool = False, archived: str = "exclude",
                 date_field: str = "updated", date_from: Optional[str] = None, date_to: Optional[str] = None,
                 sort: str = "updated", limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0),
-                include_inbox: bool = False, confidence: Optional[str] = None):
+                include_inbox: bool = False, confidence: Optional[str] = None, tower: Optional[str] = None):
         f = dict(type=type, tag=tag, category=category, section=section, favorite=favorite, confidence=confidence,
+                 tower=tower,
                  archived=archived, date_field=date_field, date_from=date_from, date_to=date_to,
                  exclude_inbox=not include_inbox)
         ix = get_rt().index
@@ -327,8 +349,9 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     def search(q: str, type: Optional[str] = None, section: Optional[str] = None,
                category: Optional[str] = None, tag: Optional[str] = None,
                date_from: Optional[str] = None, date_to: Optional[str] = None,
-               archived: str = "include", limit: int = Query(30, le=200)):
+               archived: str = "include", limit: int = Query(30, le=200), tower: Optional[str] = None):
         return get_rt().index.search(q, limit=limit, type=type, section=section, category=category, tag=tag,
+                                     tower=tower,
                                      date_from=date_from, date_to=date_to, archived=archived)
 
     @app.get("/api/search/suggest")
@@ -352,6 +375,29 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
     @app.get("/api/graph")
     def graph(include_archived: bool = False):
         return get_rt().index.graph(include_archived)
+
+    # -- towers (logical views, SELF CASTLE) ----------------------------------------
+    @app.get("/api/towers")
+    def towers():
+        ix = get_rt().index
+        live = "COALESCE(type,'') != 'system' AND archived = 0 AND (inbox_status IS NULL OR inbox_status='accepted')"
+        return _tower_counts(ix, live)
+
+    @app.get("/api/towers/{key}")
+    def tower(key: str, limit: int = Query(12, ge=1, le=200)):
+        k = normalize_tower(key)
+        if not k:
+            raise HTTPException(404, "Torre sconosciuta")
+        ix = get_rt().index
+        f = dict(tower=k, exclude_inbox=True)
+        items, total = ix.query_docs(limit=limit, **f)
+        return {
+            **TOWERS[k], "key": k, "total": total, "recent": items, "facets": ix.facets(**f),
+            "favorites": ix.query_docs(limit=8, favorite=True, **f)[0],
+            "projects": ix.query_docs(limit=8, type="project", **f)[0],
+            "origins": ix._rows("SELECT tower_origin AS key, count(*) AS n FROM documents WHERE tower=? "
+                                "AND archived=0 AND COALESCE(type,'')!='system' GROUP BY tower_origin", (k,)),
+        }
 
     # -- dashboard ---------------------------------------------------------------
     @app.get("/api/activity")
@@ -380,6 +426,7 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                 "words": q(f"SELECT COALESCE(sum(word_count),0) FROM documents WHERE {live}"),
             },
             "by_type": ix._rows(f"SELECT type, count(*) AS n FROM documents WHERE {live} GROUP BY type ORDER BY n DESC"),
+            "towers": _tower_counts(ix, live),
             "continue": ix.recently_opened(8),
             "favorites": ix.list_docs(favorite=True, limit=8),
             "active_projects": ix.list_docs(type_="project", status="active", limit=6),
@@ -397,12 +444,37 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
         imp = get_rt().importer
         out = []
         for f in files:
+            name = f.filename or "file"
+            if skipped_path(name):
+                continue                       # .git, node_modules, hidden files of a folder/repository
             data = await f.read()
             try:
-                out.append({"ok": True, **imp.stage(f.filename or "file", data)})
+                if name.lower().endswith(".zip"):
+                    out.extend(imp.stage_archive(name, data))
+                else:
+                    out.append({"ok": True, **imp.stage(name, data)})
             except ImportError_ as e:
-                out.append({"ok": False, "filename": f.filename, "error": str(e)})
+                out.append({"ok": False, "filename": name, "error": str(e)})
         return out
+
+    @app.get("/api/import/pending")
+    def import_pending():
+        return get_rt().importer.pending()
+
+    @app.get("/api/import/formats")
+    def import_formats():
+        from .importer import ARCHIVE_EXT, SUPPORTED
+        kinds: dict[str, list[str]] = {}
+        for ext, kind in SUPPORTED.items():
+            kinds.setdefault(kind, []).append(ext)
+        return {"kinds": kinds, "archives": sorted(ARCHIVE_EXT), "accept": sorted(SUPPORTED) + sorted(ARCHIVE_EXT),
+                "ocr": ocr_available()}
+
+    @app.post("/api/import/{token}/classify")
+    def import_classify(token: str, data: ClassifyIn):
+        r = get_rt()
+        meta = _call(r.importer.text_for, token)
+        return ai_guarded(r.ops.classify_staged, meta, data.approved, data.override)
 
     @app.post("/api/import/commit")
     def import_commit(data: CommitIn):

@@ -108,7 +108,7 @@ SECTIONS: dict[str, dict[str, Any]] = {
 
 # Canonical frontmatter key order when writing files. Unknown keys are kept, after these.
 FIELD_ORDER = [
-    "id", "title", "type", "category", "status", "priority", "created", "updated", "event_date",
+    "id", "title", "type", "category", "tower", "status", "priority", "created", "updated", "event_date",
     "start_date", "target_date", "objective", "progress", "source", "confidence", "identity_aspect",
     "inbox_status", "suggested_type", "suggested_category", "favorite", "archived", "tags", "related",
     "aliases", "attachments", "source_hash", "schema_version",
@@ -186,3 +186,4 @@ class ImportItem(BaseModel):
     confidence: Confidence = Confidence.extracted
     keep_attachment: bool = True
     allow_duplicate: bool = False
+    tower: Optional[str] = None             # confirmed tower (SELF CASTLE); None = derived automatically

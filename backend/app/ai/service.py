@@ -53,7 +53,9 @@ class AI:
         cfg = self.config.provider(pid)
         if not cfg:
             raise NotConfigured(f"Provider non trovato: {pid}")
-        return build(cfg, self.secrets.get(pid))
+        p = build(cfg, self.secrets.get(pid))
+        p.generation = dict(self.config.data.get("generation") or {})
+        return p
 
     def add_provider(self, kind: str, label: Optional[str], base_url: Optional[str], api_key: Optional[str]) -> dict:
         if kind not in KINDS:
@@ -233,12 +235,13 @@ class AI:
         return {"embedded": n, **self.retriever.stats(emb)}
 
     def _embed_scoped(self, emb: Embedder, excluded: set[str]) -> int:
-        if not excluded:
+        personal = self._personal_paths() if excluded is not None and not emb.local else set()
+        if not excluded and not personal:
             return self.retriever.embed_pending(emb)
         todo = [r for r in self.store.rows(
             "SELECT DISTINCT c.chash, c.context, c.text, c.path FROM chunks c LEFT JOIN vectors v "
             "ON v.chash=c.chash AND v.embedder=? WHERE v.chash IS NULL", (emb.id,))
-            if r["path"].split("/", 1)[0] not in excluded]
+            if r["path"].split("/", 1)[0] not in excluded and r["path"] not in personal]
         from .embeddings import to_blob
         for i in range(0, len(todo), 64):
             batch = todo[i:i + 64]
@@ -264,7 +267,23 @@ class AI:
                 emb, qvec = BUILTIN, None  # keyword part still works; builtin vectors used if present
         return self.retriever.search(q, k=k, mode=mode, filters=filters, embedder=emb, qvec=qvec)
 
+    def _personal_paths(self) -> set[str]:
+        """Paths in the Torre Personale, when the user keeps it away from external providers."""
+        if not self.config.data.get("protect_personal_tower", True):
+            return set()
+        return {r["path"] for r in self.index._rows("SELECT path FROM documents WHERE tower='personale'")}
+
+    def _mark_personal(self, sources: list[dict]) -> list[dict]:
+        personal = self._personal_paths()
+        if not personal:
+            return sources
+        ids = {r["id"] for r in self.index._rows("SELECT id FROM documents WHERE tower='personale'")}
+        return [{**s, "private": True} if (s.get("path") in personal or s.get("doc_id") in ids) else s
+                for s in sources]
+
     def scope(self, sources: list[dict], external: bool) -> tuple[list[dict], int]:
+        if external:
+            sources = self._mark_personal(sources)
         cap = self.config.data.get("connected_max_sources") if external else None
         return privacy.scope_sources(sources, external, self.config.data["excluded_sections"], cap)
 
@@ -279,7 +298,8 @@ class AI:
         external = privacy.authorize(self.mode, p.local, p.label, operation, approved,
                                      privacy.preview_of(sources, len(user) - sum(len(s.get("text", "")) for s in sources)))
         if external:
-            leaked = [s for s in sources if privacy.is_private(s, self.config.data["excluded_sections"])]
+            leaked = [s for s in self._mark_personal(sources)
+                      if privacy.is_private(s, self.config.data["excluded_sections"])]
             if leaked:
                 raise privacy.PrivacyError("Questa operazione includerebbe documenti privati o di sezioni escluse.")
         ref = new_token("op")
@@ -318,6 +338,8 @@ class AI:
             "excluded_sections": self.config.data["excluded_sections"],
             "connected_max_sources": self.config.data["connected_max_sources"],
             "maintenance_ai": self.config.data["maintenance_ai"],
+            "protect_personal_tower": self.config.data.get("protect_personal_tower", True),
+            "generation": self.config.data.get("generation"),
             "secret_backend": self.secrets.backend,
             "external_enabled": self.mode != "local",
         }

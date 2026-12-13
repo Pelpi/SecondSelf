@@ -40,6 +40,18 @@ ORGANIZE_SCHEMA = {
     "required": ["type", "tags", "reason"],
 }
 
+CLASSIFY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tower": {"type": "string", "enum": ["cultura", "lavoro", "creativita", "personale"]},
+        "type": {"type": "string", "enum": [t.value for t in KType if t.value not in ("system",)]},
+        "category": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": "string"},
+    },
+    "required": ["tower", "type", "reason"],
+}
+
 
 class Operations:
     def __init__(self, ai: AI):
@@ -178,6 +190,31 @@ class Operations:
             return {"candidate": None, "message": "Il documento è già catalogato in modo coerente.", **data}
         c = self.ai.store.add_candidate("organize", data, fingerprint=f"{doc_id}:{doc['hash']}")
         return {"candidate": c or next((x for x in self.ai.store.candidates("organize") if x["data"]["doc_id"] == doc_id), None)}
+
+    def classify_staged(self, meta: dict, approved: bool = False, override: Optional[dict] = None) -> dict:
+        """AI proposal (tower, type, category, tags) for a file still in the Ingestion Chamber.
+
+        Only a proposal: nothing is written. The file is not yet a document, so it is
+        treated as a new source going through the same privacy guard as every operation."""
+        from ..towers import TOWERS
+        text = (meta.get("body") or "")[:6000]
+        if not text.strip():
+            raise ValueError("Il file non contiene testo da analizzare.")
+        source = {"title": meta.get("filename") or "file", "text": text, "type": meta.get("suggested_type"),
+                  "section": meta.get("suggested_section"), "source": "import"}
+        towers = "; ".join(f"{k} = {v['label']}: {v['description']}" for k, v in TOWERS.items())
+        user = (f"{format_sources([source])}\n\nFile «{meta.get('filename')}» in attesa di archiviazione.\n"
+                f"Torri disponibili: {towers}\n"
+                "Proponi la torre più adatta, il tipo di documento, una categoria e al massimo 6 tag. "
+                "Motiva in una frase citando il contenuto. Non inventare informazioni che il file non contiene.")
+        res = self.ai.complete("fast", "classifica.importazione", "Sei un archivista preciso. Rispondi in italiano.",
+                               user, [source], approved, CLASSIFY_SCHEMA, override, max_tokens=500)
+        r: dict[str, Any] = res["data"] if isinstance(res["data"], dict) else {}
+        tower = r.get("tower") if r.get("tower") in TOWERS else None
+        tags = [str(t).strip().lstrip("#").lower() for t in (r.get("tags") or []) if str(t).strip()][:6]
+        return {"tower": tower, "type": r.get("type"), "category": r.get("category") or None, "tags": tags,
+                "reason": str(r.get("reason") or "")[:400], "provider": res["provider"], "model": res["model"],
+                "external": res["external"], "origin": "ai"}
 
     def accept_organize(self, cid: str, fields: Optional[list[str]] = None) -> dict:
         c = self.ai.store.candidate(cid)

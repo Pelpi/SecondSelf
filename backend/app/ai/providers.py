@@ -12,6 +12,7 @@ There is no automatic fallback to another provider anywhere in this module.
 from __future__ import annotations
 
 import json
+import threading
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional
@@ -398,9 +399,30 @@ class Gemini(Provider):
         return int(data.get("totalTokens", 0))
 
 
+_SLOTS: dict[int, threading.BoundedSemaphore] = {}
+_SLOTS_LOCK = threading.Lock()
+
+
+def _slot(n: int) -> threading.BoundedSemaphore:
+    """Shared limit on concurrent local generations (protects RAM/VRAM on modest machines)."""
+    n = max(1, min(int(n or 1), 8))
+    with _SLOTS_LOCK:
+        if n not in _SLOTS:
+            _SLOTS[n] = threading.BoundedSemaphore(n)
+        return _SLOTS[n]
+
+
 class Ollama(Provider):
     kind = "ollama"
     native_structured = True
+    generation: dict = {}
+
+    def _gen(self, key: str):
+        v = (self.generation or {}).get(key)
+        return None if v in (None, "") else v
+
+    def _limit(self) -> threading.BoundedSemaphore:
+        return _slot(self._gen("max_concurrency") or 1)
 
     def headers(self) -> dict:
         h = {"content-type": "application/json"}
@@ -419,14 +441,29 @@ class Ollama(Provider):
 
     def _payload(self, messages, model, system, max_tokens, temperature, stream) -> dict:
         msgs = ([{"role": "system", "content": system}] if system else []) + messages
-        return {"model": model, "messages": msgs, "stream": stream,
-                "options": {"temperature": temperature, "num_predict": max_tokens}}
+        options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
+        if self._gen("num_ctx"):
+            options["num_ctx"] = int(self._gen("num_ctx"))
+        payload = {"model": model, "messages": msgs, "stream": stream, "options": options}
+        if self._gen("keep_alive") is not None:
+            payload["keep_alive"] = self._gen("keep_alive")
+        return payload
+
+    def _temp(self, default: float) -> float:
+        t = self._gen("temperature")
+        return float(t) if t is not None else default
 
     def chat(self, messages, model, system="", max_tokens=2048, temperature=0.3) -> str:
-        data = self._request("POST", "/api/chat", self._payload(messages, model, system, max_tokens, temperature, False))
+        with self._limit():
+            data = self._request("POST", "/api/chat", self._payload(messages, model, system, max_tokens,
+                                                                    self._temp(temperature), False))
         return (data.get("message") or {}).get("content", "")
 
     def stream(self, messages, model, system="", max_tokens=2048, temperature=0.3) -> Iterator[str]:
+        with self._limit():
+            yield from self._stream(messages, model, system, max_tokens, self._temp(temperature))
+
+    def _stream(self, messages, model, system, max_tokens, temperature) -> Iterator[str]:
         for line in self._stream_lines("/api/chat", self._payload(messages, model, system, max_tokens, temperature, True)):
             try:
                 ev = json.loads(line)
@@ -441,11 +478,16 @@ class Ollama(Provider):
     def structured(self, messages, model, schema, name="result", system="", max_tokens=4096) -> Any:
         p = self._payload(messages, model, system, max_tokens, 0.0, False)
         p["format"] = schema
-        data = self._request("POST", "/api/chat", p)
+        with self._limit():
+            data = self._request("POST", "/api/chat", p)
         return extract_json((data.get("message") or {}).get("content", ""))
 
     def embed(self, texts, model) -> list[list[float]]:
-        return self._request("POST", "/api/embed", {"model": model, "input": texts}).get("embeddings", [])
+        payload: dict[str, Any] = {"model": model, "input": texts}
+        if self._gen("keep_alive") is not None:
+            payload["keep_alive"] = self._gen("keep_alive")
+        with self._limit():
+            return self._request("POST", "/api/embed", payload).get("embeddings", [])
 
 
 ADAPTERS: dict[str, type[Provider]] = {
