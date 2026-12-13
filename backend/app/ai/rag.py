@@ -144,11 +144,22 @@ class Plan:
     external: bool
     messages: list[dict] = field(default_factory=list)
     places: list[dict] = field(default_factory=list)
+    system: str = ""
+    agent: Optional[dict] = None          # the inhabitant answering ({id, name, title}); None = Callimaco as always
+    delegated_by: Optional[str] = None
+
+
+SYSTEM_RULES = SYSTEM[SYSTEM.index("Regole, da rispettare sempre:"):]
 
 
 class Librarian:
     def __init__(self, ai: AI):
         self.ai = ai
+        # THE LIVING CASTLE: set by the runtime. persona(agent_id) -> {id,name,title,prompt} or None;
+        # role_context(agent_id) -> short text of the inhabitant's own (deterministic) working data.
+        self.persona = None
+        self.role_context = None
+        self.delegate = None
 
     # -- conversations ----------------------------------------------------------------
     def new_chat(self, title: str = "Nuova consultazione") -> dict:
@@ -165,7 +176,8 @@ class Librarian:
     # -- planning (everything that can fail before streaming) ---------------------------------
     def prepare(self, chat_id: Optional[str], question: str, approved: bool = False,
                 override: Optional[dict] = None, filters: Optional[dict] = None,
-                edit_index: Optional[int] = None, regenerate: bool = False, k: int = 8) -> Plan:
+                edit_index: Optional[int] = None, regenerate: bool = False, k: int = 8,
+                agent: Optional[str] = None) -> Plan:
         chat = self.get_chat(chat_id) if chat_id else self.new_chat(question.strip()[:70] or "Nuova consultazione")
         msgs = chat["messages"]
         if regenerate:
@@ -191,7 +203,20 @@ class Librarian:
         sources, withheld = self.ai.scope(sources, external_target)
         history = [{"role": m["role"], "content": m["content"]} for m in msgs[-6:]]
         castle_text, places = castle_context(getattr(self.ai, "castle", None), question, sources, p.local)
-        user = f"{format_sources(sources)}\n\n" + (castle_text + "\n\n" if castle_text else "") + f"Domanda: {question}"
+        # Talking to an inhabitant: "auto" lets Callimaco hand the question to a specialist (shown to the owner).
+        delegated_by = None
+        if agent == "auto":
+            agent = self.delegate(question) if self.delegate else None
+            delegated_by = "callimaco" if agent else None
+        persona = self.persona(agent) if (self.persona and agent and agent != "callimaco") else None
+        role_text = ""
+        if persona and self.role_context:
+            try:
+                role_text = self.role_context(persona["id"], p.local) or ""
+            except Exception:
+                role_text = ""
+        user = (f"{format_sources(sources)}\n\n" + (castle_text + "\n\n" if castle_text else "")
+                + (f"<lavoro>\n{role_text}\n</lavoro>\n\n" if role_text else "") + f"Domanda: {question}")
         hist_chars = sum(len(m["content"]) for m in history)
         external = privacy.authorize(
             self.ai.mode, p.local, p.label, "domanda al Bibliotecario", approved,
@@ -199,6 +224,12 @@ class Librarian:
              "withheld": withheld, "history_messages": len(history)})
         plan = Plan(chat, question, sources, withheld, p, model, external, history + [{"role": "user", "content": user}])
         plan.places = places
+        plan.system = SYSTEM
+        if persona:
+            plan.system = (persona["prompt"] + "\n\nConosci la collezione solo attraverso i passaggi forniti in <fonti>"
+                           " e i dati del tuo lavoro in <lavoro>. Rispondi in italiano.\n\n" + SYSTEM_RULES)
+            plan.agent = {"id": persona["id"], "name": persona["name"], "title": persona["title"]}
+            plan.delegated_by = delegated_by
         return plan
 
     # -- answering -----------------------------------------------------------------------------
@@ -212,10 +243,11 @@ class Librarian:
         yield {"type": "meta", "chat_id": chat["id"], "title": chat["title"], "provider": plan.provider.label,
                "provider_id": plan.provider.pid, "model": plan.model, "external": plan.external,
                "grounded": bool(plan.sources), "withheld": plan.withheld, "places": plan.places,
-               "sources": [public_source(s, i) for i, s in enumerate(plan.sources, 1)]}
+               "sources": [public_source(s, i) for i, s in enumerate(plan.sources, 1)],
+               "agent": plan.agent, "delegated_by": plan.delegated_by}
         parts: list[str] = []
         try:
-            for piece in plan.provider.stream(plan.messages, plan.model, SYSTEM, max_tokens=2048):
+            for piece in plan.provider.stream(plan.messages, plan.model, plan.system or SYSTEM, max_tokens=2048):
                 parts.append(piece)
                 yield {"type": "delta", "text": piece}
         except ProviderError as e:
@@ -234,6 +266,9 @@ class Librarian:
                "grounded": bool(plan.sources), "withheld": plan.withheld,
                "sources": [public_source(s, i) for i, s in enumerate(plan.sources, 1)],
                "cited": used, "invalid_citations": invalid, "followups": follow, "places": plan.places}
+        if plan.agent:
+            msg["agent"] = plan.agent
+            msg["delegated_by"] = plan.delegated_by
         chat["messages"].append(msg)
         self.ai.store.chat_save(chat)
         cited_docs = sorted({plan.sources[n - 1]["doc_id"] for n in used})

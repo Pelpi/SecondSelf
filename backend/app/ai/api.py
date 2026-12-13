@@ -118,6 +118,7 @@ class AskIn(Approval):
     filters: dict[str, Any] = {}
     edit_index: Optional[int] = None
     regenerate: bool = False
+    agent: Optional[str] = None      # an inhabitant of the castle, or "auto" (Callimaco may hand over)
 
 
 class TitleIn(BaseModel):
@@ -354,7 +355,7 @@ def build_router(get_rt: Callable) -> APIRouter:
         lib = get_rt().librarian
         ai().sync(embed=ai().embedder().local)
         plan = guarded(lib.prepare, body.chat_id, body.question, body.approved, _ov(body.override),
-                       body.filters, body.edit_index, body.regenerate)
+                       body.filters, body.edit_index, body.regenerate, agent=body.agent)
 
         def events():
             for ev in lib.run(plan):

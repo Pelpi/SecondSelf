@@ -31,6 +31,8 @@ from .storage import StorageError, Vault
 from .towers import TOWERS, describe as describe_towers, normalize_key as normalize_tower
 from .vault_init import init_vault, onboarding_candidates, onboarding_document
 from .ai.api import build_router as build_ai_router, guarded as ai_guarded
+from .residents import Residents
+from .residents.api import build_router as build_residents_router
 from .ai.bridge import ContextBridge
 from .ai.conv_import import ConversationImporter
 from .ai.maintenance import Maintenance
@@ -88,6 +90,8 @@ class Runtime:
         self.bridge = ContextBridge(self.ai)
         self.maintenance = Maintenance(self.ai, self.memory, self.relations)
         self.conversations = ConversationImporter(self.knowledge, self.index, settings.state_dir / "conv_staging")
+        # THE LIVING CASTLE: the inhabitants (agents, persistent queue, Council, boards) — per device, STATE folder.
+        self.residents = Residents(self, settings.state_dir)
         self.started_at = time.time()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -113,6 +117,7 @@ class Runtime:
 
     def stop(self) -> None:
         self._stop.set()
+        self.residents.stop()
 
 
 rt: Optional[Runtime] = None
@@ -134,6 +139,7 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
     rt.start_watcher()
+    rt.residents.start()
     yield
     rt.stop()
 
@@ -645,6 +651,8 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
 
     # -- intelligence layer (Phase 3) ---------------------------------------------
     app.include_router(build_ai_router(get_rt))
+    # -- THE LIVING CASTLE: inhabitants, Council, boards, chronicles, garden, observatory ------
+    app.include_router(build_residents_router(get_rt))
 
     # -- frontend ----------------------------------------------------------------
     if FRONTEND_DIST.exists():

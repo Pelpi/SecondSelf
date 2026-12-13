@@ -42,6 +42,16 @@ def _structured_reply(prompt: str, schema: dict | None) -> dict:
                 "categories": ["Musica", "Inventata"], "tags": [], "reason": "Organizzazione per supporto."}
     if "relation" in props:
         return {"relation": "inspired_by", "direction": "a_to_b", "explanation": "Il passaggio A riprende B.", "confidence": 0.7}
+    if "proposals" in props:   # the Inventor: one grounded proposal, one without citations (must be dropped)
+        return {"proposals": [
+            {"title": "Orto modulare con compost integrato", "kind": "esperimento", "why": "Unisce le fonti [1] e [2].",
+             "known": "I moduli sono in larice [1].", "hypothesis": "Il compost potrebbe stare nel modulo.",
+             "next_step": "Disegna un modulo di prova.", "citations": [1, 2]},
+            {"title": "Proposta inventata", "why": "Nessuna fonte.", "next_step": "x", "citations": [42]}]}
+    if "steps" in props:       # the Researcher's study path
+        return {"steps": [{"title": "Rileggi le basi", "why": "Partire da [1].", "citations": [1]},
+                          {"title": "Prova pratica", "why": "Applica [2].", "citations": [2, 99]}],
+                "questions": ["Che cosa equilibra il compost?"], "missing": "Manca una nota sulle temperature."}
     if "tags" in props:
         return {"type": "knowledge", "category": "tipografia", "tags": ["tipografia", "design"], "reason": "test"}
     return {}
