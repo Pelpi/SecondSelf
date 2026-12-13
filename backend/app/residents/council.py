@@ -187,7 +187,8 @@ def council(ctx: Context) -> dict:
         user = (format_sources(srcs) + "\n\nCompito: come Callimaco, apri il Consiglio di oggi con 2-4 frasi che "
                 "riassumono le osservazioni più utili, citando [n]. Nessuna informazione che non sia nelle fonti.")
         res = ctx.complete("consiglio.sintesi", agents.system_prompt("callimaco"), user, [], max_tokens=400)
-        intro, cited, _ = verify_citations(res["text"].strip(), len(srcs))
+        if res:
+            intro, cited, _ = verify_citations(res["text"].strip(), len(srcs))
     data = {"message": COUNCIL_MESSAGE, "period": period, "intro": intro, "intro_cited": cited,
             "contributions": contributions, "discoveries": [n["id"] for n in found],
             "quests": [n["id"] for n in new_quests], "model": ctx.model_used, "model_note": ctx.model_reason,

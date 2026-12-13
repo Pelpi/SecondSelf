@@ -274,3 +274,24 @@ def test_schedule_recovers_missed_runs_and_watches_imports(env):
     assert c.get("/api/residents").json()["queue"]["interactive"] is True
     c.post("/api/residents/interactive", json={"active": False})
     assert R.orch.interactive is False
+
+
+def test_unreachable_model_keeps_the_deterministic_work(env, monkeypatch):
+    """Ollama switched off: the Council still completes with its real findings, says the model was
+    unavailable, and invents no summary."""
+    c, rt, ids, fake = env
+    add_provider(c, "ollama", key=None)
+
+    def refuse(request):
+        raise httpx.ConnectError("connection refused", request=request)
+    monkeypatch.setattr(providers, "TRANSPORT", httpx.MockTransport(refuse))
+    job = c.post("/api/council/convene").json()
+    run(rt)
+    j = c.get(f"/api/residents/jobs/{job['id']}").json()
+    assert j["status"] in ("completed", "needs_review"), j
+    rep = c.get("/api/council/today").json()["report"]
+    assert rep and rep["data"]["intro"] is None
+    assert "Modello non disponibile" in (rep["data"]["model_note"] or "")
+    assert all(ch["status"] in ("completed", "needs_review") for ch in j["children"])
+    log = c.get("/api/residents/log").json()["events"]
+    assert any(e["action"] == "model.unavailable" for e in log)

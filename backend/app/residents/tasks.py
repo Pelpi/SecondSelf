@@ -182,6 +182,8 @@ def archive_review(ctx: Context) -> dict:
                 out = ctx.guarded(ctx.rt.ops.organize, d["id"])
             except (ValueError, KeyError):
                 continue
+            if out is None:
+                break             # model unavailable: the rest of the review is still valid
             c = out.get("candidate")
             if c:
                 proposals.append(c)
@@ -346,7 +348,7 @@ def invent(ctx: Context) -> dict:
                     "cosa è noto dalle fonti, cosa è un'ipotesi, il primo passo concreto. Se le fonti non bastano, "
                     "restituisci un elenco vuoto.")
             res = ctx.complete("inventore.proposte", agents.system_prompt("inventor"), user, srcs, INVENT_SCHEMA,
-                               max_tokens=900)
+                               max_tokens=900) or {}
             data = res.get("data") if isinstance(res.get("data"), dict) else {}
             for prop in (data.get("proposals") or [])[:2]:
                 cites = sorted({int(c) for c in prop.get("citations") or [] if str(c).isdigit() and 1 <= int(c) <= len(srcs)})
@@ -360,7 +362,7 @@ def invent(ctx: Context) -> dict:
                                     {"documents": docs_ref, "known": [prop.get("known")] if prop.get("known") else [],
                                      "hypotheses": [prop.get("hypothesis")] if prop.get("hypothesis") else [],
                                      "next_step": prop.get("next_step"), "kind": prop.get("kind"),
-                                     "generated_by": res["model"]},
+                                     "generated_by": res.get("model")},
                                     "invent:" + re.sub(r"\W+", "-", prop["title"].lower())[:60] + ":" + ",".join(
                                         sorted(d["id"] for d in docs_ref)), 0.5))
             sections.append({"key": "proposals", "title": "Proposte (ipotesi del modello, da valutare)", "items": [
@@ -446,7 +448,8 @@ def chronicle(ctx: Context) -> dict:
                 "usando SOLO questi fatti e citandoli con [n]. Non aggiungere eventi, date, motivazioni o sentimenti che "
                 "non sono scritti nei fatti.")
         res = ctx.complete("cronista.cronaca", agents.system_prompt("chronicler"), user, srcs, max_tokens=600)
-        narrative, cited, _invalid = verify_citations(res["text"].strip(), len(srcs))
+        if res:
+            narrative, cited, _invalid = verify_citations(res["text"].strip(), len(srcs))
     title = f"Cronaca · {label}"
     data = {"period_kind": kind, "start": s, "end": e, "label": label, "facts": facts, "narrative": narrative,
             "cited": cited, "agent": "chronicler", "model": ctx.model_used, "model_note": ctx.model_reason,
@@ -529,7 +532,7 @@ def research_gaps(ctx: Context) -> dict:
                     "usando i documenti forniti (cita [n]). Aggiungi 3 domande di verifica e indica in «missing» cosa "
                     "manca nell'archivio. Non citare fonti esterne come consultate.")
             res = ctx.complete("ricercatrice.percorso", agents.system_prompt("researcher"), user, srcs, PATH_SCHEMA,
-                               max_tokens=900)
+                               max_tokens=900) or {}
             data = res.get("data") if isinstance(res.get("data"), dict) else {}
             steps = []
             for st in (data.get("steps") or [])[:5]:
@@ -539,7 +542,7 @@ def research_gaps(ctx: Context) -> dict:
             steps = [s_ for s_ in steps if s_["title"]]
             if steps and any(s_["documents"] for s_ in steps):
                 path = {"topic": topic, "steps": steps, "questions": [str(q)[:200] for q in (data.get("questions") or [])[:3]],
-                        "missing": str(data.get("missing") or "")[:400], "generated_by": res["model"]}
+                        "missing": str(data.get("missing") or "")[:400], "generated_by": res.get("model")}
                 docs_ref = list({d["id"]: d for s_ in steps for d in s_["documents"]}.values())
                 notices.append(post(ctx, "quest", "study_path", f"Percorso di studio: {topic}",
                                     "Percorso proposto a partire dai documenti che già possiedi.",
@@ -581,10 +584,11 @@ def deepen(ctx: Context) -> dict:
                     "prossimo passo. Se le fonti non la sostengono, dillo.")
             res = ctx.complete("approfondimento", agents.system_prompt(n.get("agent") or "callimaco"), user, srcs,
                                max_tokens=700)
-            text, used, _ = verify_citations(res["text"].strip(), len(srcs))
-            out.update(text=text, cited=used, sources=[{"n": i, "doc_id": s["doc_id"], "title": s["title"],
-                                                         "heading": s.get("heading")} for i, s in enumerate(srcs, 1)],
-                       generated_by=res["model"])
+            if res:
+                text, used, _ = verify_citations(res["text"].strip(), len(srcs))
+                out.update(text=text, cited=used, sources=[{"n": i, "doc_id": s["doc_id"], "title": s["title"],
+                                                             "heading": s.get("heading")} for i, s in enumerate(srcs, 1)],
+                           generated_by=res["model"])
     data = {**n["data"], "deepened": {**out, "at": datetime.now().isoformat(timespec="seconds"), "job": ctx.job["id"],
                                       "model_note": ctx.model_reason}}
     ctx.store.update_notice(n["id"], data=data)

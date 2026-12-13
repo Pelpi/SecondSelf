@@ -112,7 +112,7 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public body: any) { super(message); }
 }
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
   const res = await fetch(url, {
     method,

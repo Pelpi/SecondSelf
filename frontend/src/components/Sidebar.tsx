@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, BookOpen, Ruler, Bot, Brain, Castle, ChevronRight, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, Hammer, Inbox, Library, Lightbulb, Moon,
+  AlertTriangle, BookOpen, ClipboardList, Compass, Flower2, Landmark, MessagesSquare, Telescope, UsersRound, Ruler, Bot, Brain, Castle, ChevronRight, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, Hammer, Inbox, Library, Lightbulb, Moon,
   Network, PanelLeftClose, PanelLeftOpen, RefreshCw, ScrollText, Search, Settings, Sparkles, Star, Sun, UserRound,
 } from "lucide-react";
 import { api, type Status } from "../lib/api";
@@ -13,9 +13,10 @@ import { CastleMark } from "./CastleMark";
 import { cn, relativeTime } from "../lib/utils";
 import { useDataChanged } from "../lib/useApi";
 import { MODE_LABEL, type Mode } from "../lib/ai";
+import { residents as residentsApi } from "../lib/residents";
 
 type Key = keyof ReturnType<typeof t>["nav"];
-type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; hue?: string; counter?: boolean };
+type Dept = { to: string; icon: typeof Inbox; name: string; plain: string; hue?: string; counter?: boolean | "notice" | "quest" };
 
 // The sections of the castle. Names are metaphors; the second line always says plainly what is inside.
 const sections: Dept[] = [
@@ -23,9 +24,19 @@ const sections: Dept[] = [
   { to: "/import", icon: DoorOpen, name: "La Camera d'Ingresso", plain: "Importa file, cartelle, archivi" },
   { to: "/assistant", icon: Bot, name: "Callimaco", plain: "Il bibliotecario: domande all'archivio" },
   { to: "/graph", icon: Network, name: "Il Grafo della Conoscenza", plain: "Collegamenti tra documenti" },
-  { to: "/timeline", icon: CalendarClock, name: "Le Cronache", plain: "La cronologia" },
+  { to: "/timeline", icon: CalendarClock, name: "La Linea del Tempo", plain: "La cronologia" },
   { to: "/projects", icon: Hammer, name: "Il Laboratorio", plain: "Progetti e idee in corso" },
   { to: "/workshop", icon: Ruler, name: "Il Laboratorio dell'Architetto", plain: "Costruisci e riordina gli edifici" },
+];
+// The inhabitants and the places where their work can be read. Everything comes from real data.
+const living: Dept[] = [
+  { to: "/council", icon: Landmark, name: "Il Consiglio del Giorno", plain: "Le osservazioni della giornata" },
+  { to: "/board", icon: ClipboardList, name: "La Bacheca del Cortile", plain: "Scoperte e proposte da rivedere", counter: "notice" },
+  { to: "/quests", icon: Compass, name: "La Bacheca delle Ricerche", plain: "Suggerimenti facoltativi", counter: "quest" },
+  { to: "/garden", icon: Flower2, name: "Il Giardino della Conoscenza", plain: "Come crescono le aree" },
+  { to: "/observatory", icon: Telescope, name: "L'Osservatorio", plain: "Il castello visto dall'alto" },
+  { to: "/chronicles", icon: MessagesSquare, name: "La Sala delle Cronache", plain: "Cronache scritte dal Cronista" },
+  { to: "/residents", icon: UsersRound, name: "Il Quartiere degli Abitanti", plain: "Agenti, coda dei compiti, registro" },
 ];
 // The rooms that were already in the library: all still here, one click away.
 const rooms: Dept[] = [
@@ -56,6 +67,7 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
   const [inbox, setInbox] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
+  const [board, setBoard] = useState<{ unread: number; quests: number } | null>(null);
   const loc = useLocation();
   const room = new URLSearchParams(loc.search).get("room");
   const castle = useCastle();           // loads the castle registry at start; re-renders when it changes
@@ -68,6 +80,7 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
       const [s, d] = await Promise.all([api.status(), api.dashboard()]);
       setStatus(s); setInbox(d.metrics.inbox); setOffline(false);
       setMode((s.ai_mode as Mode) ?? null);
+      residentsApi.unread().then(setBoard, () => setBoard(null));
     } catch {
       setOffline(true);
     }
@@ -118,7 +131,9 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
             <span className="block truncate text-[11px] leading-tight text-subtle">{d.plain}</span>
           </span>
         )}
-        {!collapsed && d.counter && !!inbox && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum">{inbox}</span>}
+        {!collapsed && d.counter === "notice" && !!board?.unread && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum" title="Avvisi non letti">{board.unread}</span>}
+        {!collapsed && d.counter === "quest" && !!board?.quests && <span className="rounded-full bg-elevated px-1.5 text-[11px] text-muted tnum" title="Suggerimenti aperti">{board.quests}</span>}
+        {!collapsed && d.counter === true && !!inbox && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent tnum">{inbox}</span>}
       </NavLink>
     );
   };
@@ -149,6 +164,9 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
 
         {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Il castello</div> : <div className="my-2 border-t border-line" />}
         <div className="space-y-px">{sections.map(renderDept)}</div>
+
+        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Gli abitanti</div> : <div className="my-2 border-t border-line" />}
+        <div className="space-y-px">{living.map(renderDept)}</div>
 
         {!collapsed ? (
           <button onClick={() => setRoomsOpen((o) => !o)} aria-expanded={roomsOpen}

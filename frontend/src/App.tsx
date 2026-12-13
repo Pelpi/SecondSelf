@@ -35,6 +35,12 @@ const MaintenancePage = named(() => import("./pages/Maintenance"), "MaintenanceP
 const TowerPage = named(() => import("./pages/Tower"), "TowerPage");
 const InsidePage = named(() => import("./pages/Inside"), "InsidePage");
 const WorkshopPage = named(() => import("./pages/Workshop"), "WorkshopPage");
+const ResidentsPage = named(() => import("./pages/Residents"), "ResidentsPage");
+const CouncilPage = named(() => import("./pages/Council"), "CouncilPage");
+const BoardPage = named(() => import("./pages/Board"), "BoardPage");
+const ChroniclesPage = named(() => import("./pages/Chronicles"), "ChroniclesPage");
+const GardenPage = named(() => import("./pages/Garden"), "GardenPage");
+const ObservatoryPage = named(() => import("./pages/Observatory"), "ObservatoryPage");
 
 function useTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ss-theme") ?? "dark");
@@ -107,6 +113,14 @@ export function App() {
                     <Route path="/tower/:key" element={<TowerPage />} />
                     <Route path="/castle/:slug" element={<InsidePage />} />
                     <Route path="/workshop" element={<WorkshopPage />} />
+                    <Route path="/residents" element={<ResidentsPage />} />
+                    <Route path="/residents/:id" element={<ResidentsPage />} />
+                    <Route path="/council" element={<CouncilPage />} />
+                    <Route path="/board" element={<BoardPage board="notice" />} />
+                    <Route path="/quests" element={<BoardPage board="quest" />} />
+                    <Route path="/chronicles" element={<ChroniclesPage />} />
+                    <Route path="/garden" element={<GardenPage />} />
+                    <Route path="/observatory" element={<ObservatoryPage />} />
                     <Route path="/inbox" element={<Inbox />} />
                     <Route path="/library" element={<LibraryPageView />} />
                     <Route path="/favorites" element={<LibraryPageView fixedView="favorites" />} />

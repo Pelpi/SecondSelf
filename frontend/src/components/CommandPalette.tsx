@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  CalendarClock, Clock, CornerDownLeft, DoorOpen, Feather, FileUp, FolderKanban, Gavel, Hash, Inbox, Library,
-  Lightbulb, Moon, Network, Plus, Ruler, Search, Settings, Star, Sun, X,
-} from "lucide-react";
+import { CalendarClock, ClipboardList, Clock, Compass, CornerDownLeft, DoorOpen, Feather, FileUp, Flower2, FolderKanban, Gavel, Hash, Inbox, Landmark, Library, Lightbulb, MessagesSquare, Moon, Network, Plus, Ruler, Search, Settings, Star, Sun, Telescope, UsersRound, X } from "lucide-react";
 import { MessageCircleQuestion } from "lucide-react";
 import { allBuildings } from "../lib/towers";
 import { useCastle } from "../lib/castle";
@@ -97,6 +94,13 @@ export function CommandPalette({ open, onClose, theme, toggleTheme }: { open: bo
       { key: "inbox", group: "Vai a", icon: <Inbox className="size-4" />, text: "Inbox", title: "Inbox", run: () => go("/inbox") },
       { key: "lib", group: "Vai a", icon: <Library className="size-4" />, text: "Grande Archivio libreria", title: "Il Grande Archivio", run: () => go("/library") },
       { key: "proj", group: "Vai a", icon: <FolderKanban className="size-4" />, text: "Progetti laboratorio", title: "Progetti", run: () => go("/projects") },
+      { key: "council", group: "Vai a", icon: <Landmark className="size-4" />, text: "Consiglio del giorno osservazioni scoperte", title: "Il Consiglio del Giorno", run: () => go("/council") },
+      { key: "board", group: "Vai a", icon: <ClipboardList className="size-4" />, text: "Bacheca cortile avvisi scoperte proposte notifiche", title: "La Bacheca del Cortile", run: () => go("/board") },
+      { key: "quests", group: "Vai a", icon: <Compass className="size-4" />, text: "Bacheca ricerche suggerimenti missioni quest", title: "La Bacheca delle Ricerche", run: () => go("/quests") },
+      { key: "garden", group: "Vai a", icon: <Flower2 className="size-4" />, text: "Giardino della conoscenza aree piante crescita", title: "Il Giardino della Conoscenza", run: () => go("/garden") },
+      { key: "observatory", group: "Vai a", icon: <Telescope className="size-4" />, text: "Osservatorio panoramica castello", title: "L'Osservatorio", run: () => go("/observatory") },
+      { key: "chronicles", group: "Vai a", icon: <MessagesSquare className="size-4" />, text: "Sala delle cronache cronaca giornaliera settimanale mensile", title: "La Sala delle Cronache", run: () => go("/chronicles") },
+      { key: "residents", group: "Vai a", icon: <UsersRound className="size-4" />, text: "Abitanti agenti archivista cartografo inventore cronista ricercatrice coda compiti", title: "Il Quartiere degli Abitanti", run: () => go("/residents") },
       { key: "graph", group: "Vai a", icon: <Network className="size-4" />, text: "Grafo della conoscenza mappa", title: "Il Grafo della Conoscenza", run: () => go("/graph") },
       { key: "time", group: "Vai a", icon: <CalendarClock className="size-4" />, text: "Cronologia timeline", title: "Cronologia", run: () => go("/timeline") },
       { key: "fav", group: "Vai a", icon: <Star className="size-4" />, text: "Preferiti", title: "Preferiti", run: () => go("/favorites") },

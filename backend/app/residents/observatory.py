@@ -48,7 +48,7 @@ def overview(rt: Any, orch: Any) -> dict:
                        for s in structs.get("structures", [])],
         "totals": {"documents": len(docs), "explicit_links": len(g["edges"]), "suggested_links": len(pending),
                    "towers": sum(1 for s in structs.get("structures", []) if s.get("building_type") == "tower"),
-                   "buildings": len(structs.get("structures", [])),
+                   "buildings": sum(1 for s in structs.get("structures", []) if s.get("building_type") != "tower"),
                    "rooms": sum(len(s.get("rooms") or []) for s in structs.get("structures", []))},
         "most_developed": ranked[:5], "least_developed": [p for p in reversed(ranked) if p["metrics"]["documents"] >= 1][:5],
         "garden_stages": Counter(p["stage"] for p in garden),

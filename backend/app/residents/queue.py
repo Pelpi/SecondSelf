@@ -63,6 +63,7 @@ class Context:
         self.settings = orch.settings.data
         self.model_used: Optional[str] = None
         self.model_reason: Optional[str] = None
+        self.model_down: Optional[str] = None   # set when the model failed: the rest of the job goes without it
 
     # -- control ------------------------------------------------------------------------
     def check(self) -> None:
@@ -78,6 +79,8 @@ class Context:
         """Whether this job may call the model now, and why not."""
         if self.job.get("params", {}).get("no_model"):
             return False, "Richiesto senza modello."
+        if self.model_down:
+            return False, self.model_down
         try:
             p, model = self.rt.ai.route("fast")
         except NotConfigured:
@@ -99,8 +102,13 @@ class Context:
 
     def guarded(self, fn: Callable, *args: Any, **kwargs: Any) -> Any:
         """Run one model-backed step: waits while the 3D view is busy, bounded by the timeout,
-        one at a time (single-thread pool + the provider semaphore)."""
+        one at a time (single-thread pool + the provider semaphore).
+
+        Returns None when the model cannot be reached or does not answer in time: the deterministic
+        part of the job is real work and is kept; `model_down` explains what was left out."""
         self.check()
+        if self.model_down:
+            return None
         if self.job.get("trigger") != "manual":
             self.orch.wait_for_idle(self)
         timeout = int(self.settings.get("job_timeout", 240))
@@ -108,7 +116,15 @@ class Context:
         try:
             res = fut.result(timeout=timeout)
         except FutureTimeout:
-            raise TimeoutError(f"Il modello non ha risposto entro {timeout} secondi.")
+            self.model_down = (f"Il modello non ha risposto entro {timeout} secondi: "
+                               "ho concluso il lavoro solo con gli strumenti locali.")
+        except (ProviderError, OSError) as e:
+            self.model_down = f"Modello non disponibile ({e}): ho concluso il lavoro solo con gli strumenti locali."
+        if self.model_down:
+            self.model_reason = self.model_down
+            self.store.event(self.job["agent"], "model.unavailable", self.job["id"], self.model_down[:300])
+            self.check()
+            return None
         self.orch._model_calls.append(time.time())
         try:
             p, m = self.rt.ai.route("fast")
@@ -119,7 +135,7 @@ class Context:
         return res
 
     def complete(self, operation: str, system: str, user: str, sources: list[dict],
-                 schema: Optional[dict] = None, max_tokens: int = 900, affected: Optional[list[str]] = None) -> dict:
+                 schema: Optional[dict] = None, max_tokens: int = 900, affected: Optional[list[str]] = None) -> Optional[dict]:
         """One audited model call through the AI hub (privacy rules and audit log apply)."""
         return self.guarded(self.rt.ai.complete, "fast", f"abitanti.{operation}", system, user,
                             sources, False, schema, None, max_tokens, affected)

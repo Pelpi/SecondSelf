@@ -7,6 +7,7 @@ import {
   ArrowUp, BookOpen, Check, Copy, CornerDownLeft, Globe, HardDrive, MapPin, MessageSquarePlus, Pencil, RefreshCw, Settings2, Square, Trash2,
 } from "lucide-react";
 import { ai, ask, ApprovalNeeded, MODE_LABEL, visibleAnswer, type AIStatus, type Chat, type ChatMessage, type Source } from "../lib/ai";
+import { AGENT_LOOK, type AgentId } from "../lib/residents";
 import { docUrl } from "../lib/api";
 import { label } from "../lib/i18n";
 import { useApi } from "../lib/useApi";
@@ -54,6 +55,8 @@ export function LibrarianPage() {
   }), [castle]);
   const [scope, setScope] = useState(() => params.get("tower") || "all");
   const [override, setOverride] = useState<string>("");
+  // talking to an inhabitant: Callimaco (default), "auto" (Callimaco may hand over), or a specialist
+  const [agent, setAgent] = useState<string>(() => params.get("agent") ?? "");
   const [streaming, setStreaming] = useState<ChatMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export function LibrarianPage() {
     if (!opts.regenerate && !question) return;
     setErr(null); setBusy(true); setFocusMsg(null); setActiveCite(null); setEditing(null);
     const body = { chat_id: chat?.id ?? null, question, regenerate: !!opts.regenerate, edit_index: opts.edit_index,
-      filters: (scopes[scope] ?? scopes.all).filters, override: ov };
+      filters: (scopes[scope] ?? scopes.all).filters, override: ov, agent: agent || undefined };
     const optimistic: Chat | null = chat ? { ...chat, messages: [...chat.messages] } : null;
     if (optimistic) {
       if (opts.regenerate) { while (optimistic.messages.length && optimistic.messages.at(-1)!.role === "assistant") optimistic.messages.pop(); }
@@ -101,7 +104,8 @@ export function LibrarianPage() {
       const out = await run((approved) => ask({ ...body, approved }, (ev) => {
         if (ev.type === "meta") {
           setStreaming({ role: "assistant", content: "", at: "", provider: ev.provider, model: ev.model, external: ev.external,
-            grounded: ev.grounded, sources: ev.sources, withheld: ev.withheld, places: ev.places });
+            grounded: ev.grounded, sources: ev.sources, withheld: ev.withheld, places: ev.places,
+            agent: ev.agent, delegated_by: ev.delegated_by });
           if (!chat || chat.id !== ev.chat_id) setParams({ c: ev.chat_id }, { replace: true });
         } else if (ev.type === "delta") {
           setStreaming((s) => s && { ...s, content: s.content + ev.text });
@@ -125,7 +129,7 @@ export function LibrarianPage() {
     } finally {
       setBusy(false);
     }
-  }, [chat, scope, ov, run, setParams, reloadChats]);
+  }, [chat, scope, ov, agent, run, setParams, reloadChats]);
 
   // ?q= from the search page or the castle ("Chiedi a Callimaco")
   const asked = useRef(false);
@@ -234,6 +238,14 @@ export function LibrarianPage() {
                 : <Button type="submit" size="icon" variant="primary" className="absolute bottom-2.5 right-2.5" disabled={!input.trim() || !!noModel} aria-label="Invia"><ArrowUp className="size-4" /></Button>}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-subtle">
+              <label className="flex items-center gap-1.5">Parla con
+                <Select value={agent} onChange={(e) => setAgent(e.target.value)} className="h-7 text-[12px]" aria-label="Abitante che risponde">
+                  <option value="">Callimaco</option>
+                  <option value="auto">Callimaco, che può passare la domanda a uno specialista</option>
+                  {(Object.keys(AGENT_LOOK) as AgentId[]).filter((k) => k !== "callimaco").map((k) =>
+                    <option key={k} value={k}>{AGENT_LOOK[k].name}, {AGENT_LOOK[k].title.toLowerCase()}</option>)}
+                </Select>
+              </label>
               <label className="flex items-center gap-1.5">Cerca in
                 <Select value={scope} onChange={(e) => setScope(e.target.value)} className="h-7 text-[12px]" aria-label="Ambito della ricerca">
                   {Object.entries(scopes).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
@@ -285,9 +297,17 @@ function Answer({ m, streaming, selected, onSelect, onCite, last, onRegenerate, 
 }) {
   const [copied, setCopied] = useState(false);
   const text = streaming ? visibleAnswer(m.content) : m.content;
+  const who = m.agent && AGENT_LOOK[m.agent.id as AgentId];
   return (
     <motion.article initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} onClick={onSelect}
       className={cn("rounded-[6px] border-l-2 pl-5 transition-colors", selected ? "border-accent/60" : "border-transparent")}>
+      {m.agent && (
+        <p className="mb-2 flex items-center gap-2 text-[12.5px] text-muted">
+          <span className="size-2.5 rounded-full" style={{ background: who?.color }} aria-hidden />
+          Risponde <Link to={`/residents/${m.agent.id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-fg hover:underline">{m.agent.name}, {m.agent.title.toLowerCase()}</Link>
+          {m.delegated_by && <span className="text-subtle">· domanda affidata da Callimaco</span>}
+        </p>
+      )}
       {m.grounded === false && (
         <p className="mb-3 rounded-[5px] bg-warn/10 px-3 py-2 text-[12.5px] text-warn">Callimaco non ha trovato fonti pertinenti nell'archivio: la risposta non si basa sui tuoi documenti, trattala come incerta.</p>
       )}

@@ -35,6 +35,9 @@ export interface ChatMessage {
   invalid_citations?: number[]; followups?: string[];
   /** places of the castle that match the question (Callimaco can open them) */
   places?: import("./castle").Place[];
+  /** the inhabitant who answered (absent: Callimaco, as always) and who handed the question over */
+  agent?: { id: string; name: string; title: string } | null;
+  delegated_by?: string | null;
 }
 export interface Chat { id: string; title: string; created: string; updated: string; messages: ChatMessage[] }
 export interface Preview {

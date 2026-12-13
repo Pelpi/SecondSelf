@@ -41,3 +41,14 @@ export function useThemeVersion() {
   }, []);
   return v;
 }
+
+/** True while the dark theme is active (follows the "ss:theme" event). */
+export function useDark() {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    const h = () => setDark(document.documentElement.classList.contains("dark"));
+    window.addEventListener("ss:theme", h);
+    return () => window.removeEventListener("ss:theme", h);
+  }, []);
+  return dark;
+}
