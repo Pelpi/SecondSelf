@@ -124,6 +124,26 @@ class AI:
                          detail=cfg["status_detail"])
         return self.public_provider(cfg)
 
+    def try_model(self, pid: str, model: str) -> dict:
+        """Generation test with a fixed, non-personal prompt: shows that the model answers
+        with text (not only with its reasoning) and how long it takes."""
+        import time as _t
+        if not self.config.provider(pid):
+            raise NotConfigured(pid)
+        p = self.provider(pid)
+        t0 = _t.monotonic()
+        try:
+            text = p.chat([{"role": "user", "content": "Rispondi soltanto con la parola OK."}], model,
+                          "Sei un test di funzionamento. Rispondi in una parola.", max_tokens=256, temperature=0.0)
+            ok, detail = bool(text.strip()), ("" if text.strip() else "Il modello non ha restituito testo.")
+        except ProviderError as e:
+            text, ok, detail = "", False, str(e)
+        ms = int((_t.monotonic() - t0) * 1000)
+        self.store.audit("provider.try", p.label, None, external=not p.local, outcome="ok" if ok else "error",
+                         detail=f"{model} {ms} ms")
+        return {"ok": ok, "text": text.strip()[:200], "ms": ms, "detail": detail, "model": model,
+                "generation": {k: v for k, v in (self.config.data.get("generation") or {}).items()}}
+
     def public_provider(self, cfg: dict) -> dict:
         """Provider as shown to the interface: never includes the key."""
         p = build(cfg, None)

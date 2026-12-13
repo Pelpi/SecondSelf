@@ -69,10 +69,16 @@ class GenerationIn(BaseModel):
     temperature: Optional[float] = Field(None, ge=0, le=2)
     num_ctx: Optional[int] = Field(None, ge=512, le=131072)
     keep_alive: Optional[str] = Field(None, pattern=r"^(-1|0|\d+[smh]?)$")
+    num_predict: Optional[int] = Field(None, ge=16, le=32768)
+    think: Optional[bool] = False
     max_concurrency: int = Field(1, ge=1, le=8)
 
 
 SettingsIn.model_rebuild()
+
+
+class TryIn(BaseModel):
+    model: str = Field(..., min_length=1, max_length=200)
 
 
 class ProviderIn(BaseModel):
@@ -274,6 +280,10 @@ def build_router(get_rt: Callable) -> APIRouter:
     @r.post("/providers/{pid}/test")
     def test_provider(pid: str):
         return guarded(ai().test_provider, pid)
+
+    @r.post("/providers/{pid}/try")
+    def try_model(pid: str, body: TryIn):
+        return guarded(ai().try_model, pid, body.model)
 
     @r.put("/tasks/{task}")
     def set_task(task: str, body: TaskIn):

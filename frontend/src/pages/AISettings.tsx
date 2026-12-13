@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, CircleAlert, Globe, HardDrive, KeyRound, Plug, RefreshCw, Trash2 } from "lucide-react";
-import { ai, MODE_LABEL, type AIStatus, type Generation, type ProviderInfo } from "../lib/ai";
+import { ai, MODE_LABEL, type AIStatus, type Generation, type ProviderInfo, type TryResult } from "../lib/ai";
 import { useMeta } from "../lib/meta";
 import { useApi } from "../lib/useApi";
 import { cn, formatStamp } from "../lib/utils";
@@ -147,9 +147,35 @@ function ProviderRow({ p, busy, act }: { p: ProviderInfo; busy: string | null; a
         )}
         <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => setConfirm(true)}><Trash2 className="size-3.5" /> Rimuovi</Button>
       </div>
+      {ok && p.models.some((m) => m.capabilities.includes("chat")) && <TryModel p={p} />}
       <ConfirmDialog open={confirm} danger title={`Rimuovere ${p.label}?`} confirmLabel="Rimuovi"
         message="Il provider e la sua chiave vengono eliminati da questo computer. I compiti che lo usavano restano senza modello."
         onConfirm={() => act(`r-${p.id}`, () => ai.removeProvider(p.id), "Provider rimosso.")} onClose={() => setConfirm(false)} />
+    </div>
+  );
+}
+
+/** Sends a fixed, non-personal prompt and shows whether the model answers with text. */
+function TryModel({ p }: { p: ProviderInfo }) {
+  const chat = p.models.filter((m) => m.capabilities.includes("chat"));
+  const [model, setModel] = useState(chat.find((m) => /qwen/i.test(m.name))?.name ?? chat[0]?.name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<TryResult | null>(null);
+  const [err, setErr] = useState("");
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+      <span className="text-subtle">Prova la generazione:</span>
+      <select className="h-8 rounded-[8px] border border-line bg-surface px-2" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Modello da provare">
+        {chat.map((m) => <option key={m.name} value={m.name}>{m.label}</option>)}
+      </select>
+      <Button size="sm" disabled={busy || !model} onClick={async () => {
+        setBusy(true); setErr(""); setRes(null);
+        try { setRes(await ai.tryModel(p.id, model)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+      }}>{busy ? <Spinner /> : null} Prova il modello</Button>
+      {res && (res.ok
+        ? <span className="text-ok">Risponde: «{res.text}» in {(res.ms / 1000).toFixed(1)} s</span>
+        : <span className="text-danger">{res.detail || "Nessun testo nella risposta."}</span>)}
+      {err && <span className="text-danger">{err}</span>}
     </div>
   );
 }
@@ -252,29 +278,42 @@ function AuditCard() {
 /** Generation parameters for local models (Ollama). Empty fields keep the model's own defaults:
  *  nothing here switches model or makes it heavier. */
 function GenerationCard({ g, busy, onSave }: { g?: Generation; busy: boolean; onSave: (g: Generation) => void }) {
-  const init = g ?? { temperature: null, num_ctx: null, keep_alive: null, max_concurrency: 1 };
-  const [v, setV] = useState({ temperature: init.temperature?.toString() ?? "", num_ctx: init.num_ctx?.toString() ?? "", keep_alive: init.keep_alive ?? "", max_concurrency: String(init.max_concurrency) });
+  const init = g ?? { temperature: 0.3, num_ctx: 4096, keep_alive: "5m", num_predict: 1024, think: false, max_concurrency: 1 };
+  const str = (x: number | null | undefined) => (x == null ? "" : String(x));
+  const [v, setV] = useState({ temperature: str(init.temperature), num_ctx: str(init.num_ctx), keep_alive: init.keep_alive ?? "",
+    num_predict: str(init.num_predict), think: init.think === true ? "on" : init.think === null ? "model" : "off", max_concurrency: String(init.max_concurrency) });
   const num = (x: string) => (x.trim() === "" ? null : Number(x));
   const bad = (v.temperature && !(Number(v.temperature) >= 0 && Number(v.temperature) <= 2))
     || (v.num_ctx && !(Number(v.num_ctx) >= 512 && Number(v.num_ctx) <= 131072))
+    || (v.num_predict && !(Number(v.num_predict) >= 16 && Number(v.num_predict) <= 32768))
     || (v.keep_alive && !/^(-1|0|\d+[smh]?)$/.test(v.keep_alive.trim()))
     || !(Number(v.max_concurrency) >= 1 && Number(v.max_concurrency) <= 8);
+  const qwen = () => setV({ temperature: "0.3", num_ctx: "4096", keep_alive: "5m", num_predict: "1024", think: "off", max_concurrency: "1" });
   return (
     <Card title="Generazione locale">
       <div className="space-y-4 p-4">
         <p className="text-[12.5px] leading-relaxed text-subtle">Valgono per i modelli Ollama. Lascia vuoto per usare i valori del modello.
-          Su una RTX 3060 (12 GB) con 16 GB di RAM conviene un modello da 7-8 miliardi di parametri quantizzato (Q4), un contesto fino a 8192 token e una sola richiesta alla volta.</p>
-        <div className="grid gap-3 sm:grid-cols-4">
+          Valori consigliati per qwen3.5:4b su RTX 3060 (12 GB) e 16 GB di RAM: temperatura 0,3, contesto 4096, 1024 token di risposta, ragionamento disattivato, una richiesta alla volta.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Temperatura (0-2)"><Input inputMode="decimal" placeholder="del modello" value={v.temperature} onChange={(e) => setV({ ...v, temperature: e.target.value })} /></Field>
           <Field label="Finestra di contesto"><Input inputMode="numeric" placeholder="del modello" value={v.num_ctx} onChange={(e) => setV({ ...v, num_ctx: e.target.value })} /></Field>
+          <Field label="Token di risposta"><Input inputMode="numeric" placeholder="del modello" value={v.num_predict} onChange={(e) => setV({ ...v, num_predict: e.target.value })} /></Field>
+          <Field label="Ragionamento (think)">
+            <select className="h-9 w-full rounded-[8px] border border-line bg-surface px-2 text-[13px]" value={v.think} onChange={(e) => setV({ ...v, think: e.target.value })}>
+              <option value="off">Disattivato (consigliato)</option><option value="on">Attivo</option><option value="model">Decide il modello</option>
+            </select>
+          </Field>
           <Field label="Tieni in memoria"><Input placeholder="es. 5m, 0, -1" value={v.keep_alive} onChange={(e) => setV({ ...v, keep_alive: e.target.value })} /></Field>
           <Field label="Richieste in parallelo"><Input type="number" min={1} max={8} value={v.max_concurrency} onChange={(e) => setV({ ...v, max_concurrency: e.target.value })} /></Field>
         </div>
-        <p className="text-[12px] text-subtle">«Tieni in memoria»: per quanto il modello resta caricato dopo l'uso (0 lo scarica subito, -1 lo tiene sempre). Più richieste in parallelo usano più memoria video.</p>
-        <div className="flex items-center gap-3">
-          <Button size="sm" variant="primary" disabled={busy || !!bad} onClick={() => onSave({ temperature: num(v.temperature), num_ctx: num(v.num_ctx), keep_alive: v.keep_alive.trim() || null, max_concurrency: Number(v.max_concurrency) })}>
+        <p className="text-[12px] text-subtle">Con il ragionamento attivo il modello «pensa» prima di rispondere e può consumare tutti i token di risposta senza scrivere il testo: il ragionamento non viene mai mostrato come risposta.
+          «Tieni in memoria»: per quanto il modello resta caricato dopo l'uso (0 lo scarica subito, -1 lo tiene sempre).</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="primary" disabled={busy || !!bad} onClick={() => onSave({ temperature: num(v.temperature), num_ctx: num(v.num_ctx), num_predict: num(v.num_predict),
+            think: v.think === "on" ? true : v.think === "model" ? null : false, keep_alive: v.keep_alive.trim() || null, max_concurrency: Number(v.max_concurrency) })}>
             {busy ? <Spinner /> : null} Salva</Button>
-          {bad && <span className="text-[12px] text-warn">Controlla i valori: temperatura 0-2, contesto 512-131072, memoria come 30s, 5m, 1h, 0 o -1, parallelo 1-8.</span>}
+          <Button size="sm" variant="ghost" onClick={qwen}>Valori per qwen3.5:4b</Button>
+          {bad && <span className="text-[12px] text-warn">Controlla i valori: temperatura 0-2, contesto 512-131072, token 16-32768, memoria come 30s, 5m, 1h, 0 o -1, parallelo 1-8.</span>}
         </div>
       </div>
     </Card>

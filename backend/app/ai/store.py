@@ -210,7 +210,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "maintenance_ai": False,         # AI checks in Library Maintenance (never scheduled)
     "protect_personal_tower": True,  # Torre Personale never sent to an external provider
     "generation": {                  # local generation parameters (Ollama); None = model default
-        "temperature": None, "num_ctx": None, "keep_alive": None, "max_concurrency": 1,
+        # initial values tuned for qwen3.5:4b on an RTX 3060 12 GB (see docs/SELF_CASTLE.md)
+        "temperature": 0.3, "num_ctx": 4096, "num_predict": 1024, "keep_alive": "5m",
+        "think": False, "max_concurrency": 1,
     },
 }
 
@@ -226,8 +228,20 @@ class AIConfig:
                 for k, v in stored.items():
                     if k in self.data:
                         self.data[k] = v
+                self._migrate_generation()
             except (OSError, json.JSONDecodeError):
                 pass
+
+    # the first release stored "all model defaults"; nobody had chosen those values
+    _OLD_GENERATION = {"temperature": None, "num_ctx": None, "keep_alive": None, "max_concurrency": 1}
+
+    def _migrate_generation(self) -> None:
+        g = self.data.get("generation")
+        if not isinstance(g, dict) or g == self._OLD_GENERATION:
+            self.data["generation"] = dict(DEFAULT_CONFIG["generation"])
+            return
+        for k in ("num_predict", "think"):        # keys added later: give them their default
+            g.setdefault(k, DEFAULT_CONFIG["generation"][k])
 
     def save(self) -> None:
         with self.lock:

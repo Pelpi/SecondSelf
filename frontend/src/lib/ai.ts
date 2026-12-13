@@ -19,7 +19,8 @@ export interface AIStatus {
   secret_backend: string; external_enabled: boolean;
   protect_personal_tower?: boolean; generation?: Generation;
 }
-export interface Generation { temperature: number | null; num_ctx: number | null; keep_alive: string | null; max_concurrency: number }
+export interface Generation { temperature: number | null; num_ctx: number | null; keep_alive: string | null; num_predict: number | null; think: boolean | null; max_concurrency: number }
+export interface TryResult { ok: boolean; text: string; ms: number; detail: string; model: string }
 export interface Source {
   n: number; chunk_id: string; doc_id: string; title: string; type: string | null; section: string; path: string;
   heading: string; text: string; start_line: number; end_line: number; confidence: string | null;
@@ -112,6 +113,7 @@ export const ai = {
     req<ProviderInfo>("PATCH", `/api/ai/providers/${enc(id)}`, p),
   removeProvider: (id: string) => req<unknown>("DELETE", `/api/ai/providers/${enc(id)}`),
   testProvider: (id: string) => req<ProviderInfo>("POST", `/api/ai/providers/${enc(id)}/test`),
+  tryModel: (id: string, model: string) => req<TryResult>("POST", `/api/ai/providers/${enc(id)}/try`, { model }),
   setTask: (task: string, r: Route | null) => req<AIStatus>("PUT", `/api/ai/tasks/${task}`, r ?? {}),
   sync: () => req<any>("POST", "/api/ai/index/sync"),
   rebuild: () => req<any>("POST", "/api/ai/index/rebuild"),

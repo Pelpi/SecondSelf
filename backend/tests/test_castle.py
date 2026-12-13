@@ -239,12 +239,90 @@ def test_generation_settings_and_personal_toggle(client):
 def test_ollama_payload_uses_generation_settings():
     from app.ai.providers import Ollama
     p = Ollama("o", "http://127.0.0.1:11434", None, "Ollama")
-    p.generation = {"temperature": 0.1, "num_ctx": 8192, "keep_alive": "5m", "max_concurrency": 2}
+    p.generation = {"temperature": 0.1, "num_ctx": 8192, "keep_alive": "5m", "max_concurrency": 2, "num_predict": 1024}
     pl = p._payload([{"role": "user", "content": "ciao"}], "m", "", 100, p._temp(0.3), False)
     assert pl["options"] == {"temperature": 0.1, "num_predict": 100, "num_ctx": 8192} and pl["keep_alive"] == "5m"
-    p.generation = {}
+    assert pl["think"] is False and "think" not in pl["options"]          # top level, off by default
+    pl = p._payload([], "m", "", 4096, 0.3, False)
+    assert pl["options"]["num_predict"] == 1024                            # capped by the setting
+    p.generation = {"think": None}
     pl = p._payload([], "m", "", 100, p._temp(0.3), False)
-    assert pl["options"] == {"temperature": 0.3, "num_predict": 100} and "keep_alive" not in pl
+    assert pl["options"] == {"temperature": 0.3, "num_predict": 100} and "keep_alive" not in pl and "think" not in pl
+
+
+def _ollama_with(handler):
+    import httpx
+    from app.ai import providers as pr
+    pr.TRANSPORT = httpx.MockTransport(handler)
+    p = pr.Ollama("o", "http://127.0.0.1:11434", None, "Ollama")
+    p.generation = {"think": False, "num_predict": 1024}
+    return p, pr
+
+
+def test_ollama_reads_content_not_thinking_and_strips_inline_think():
+    import json
+    import httpx
+    seen = []
+
+    def h(req):
+        body = json.loads(req.content)
+        seen.append(body)
+        if body["stream"]:
+            evs = [{"message": {"thinking": "segreto"}}, {"message": {"content": "<thi"}},
+                   {"message": {"content": "nk>ragiono</th"}}, {"message": {"content": "ink>\nCia"}},
+                   {"message": {"content": "o!"}}, {"done": True, "done_reason": "stop"}]
+            return httpx.Response(200, text="".join(json.dumps(e) + "\n" for e in evs))
+        return httpx.Response(200, json={"message": {"content": "OK", "thinking": "lungo ragionamento"},
+                                         "done": True, "done_reason": "stop"})
+    p, pr = _ollama_with(h)
+    try:
+        assert p.chat([{"role": "user", "content": "x"}], "qwen3.5:4b") == "OK"
+        assert "".join(p.stream([{"role": "user", "content": "x"}], "qwen3.5:4b")) == "Ciao!"
+        assert all(b["think"] is False for b in seen)
+    finally:
+        pr.TRANSPORT = None
+
+
+def test_ollama_empty_answer_cut_by_length_is_an_error_and_unsupported_think_is_retried():
+    import json
+    import httpx
+    import pytest
+    calls = []
+
+    def h(req):
+        body = json.loads(req.content)
+        calls.append(body)
+        if body["model"] == "old" and "think" in body:
+            return httpx.Response(400, json={"error": '"old" does not support thinking'})
+        if body["model"] == "old":
+            return httpx.Response(200, json={"message": {"content": "Risposta"}, "done": True})
+        return httpx.Response(200, json={"message": {"content": "", "thinking": "..."}, "done": True,
+                                         "done_reason": "length"})
+    p, pr = _ollama_with(h)
+    try:
+        assert p.chat([{"role": "user", "content": "x"}], "old") == "Risposta"
+        assert "think" in calls[0] and "think" not in calls[1]
+        with pytest.raises(pr.ProviderError, match="token"):
+            p.chat([{"role": "user", "content": "x"}], "qwen3.5:4b")
+    finally:
+        pr.TRANSPORT = None
+
+
+def test_generation_defaults_for_qwen_and_migration_of_old_defaults(tmp_path):
+    import json
+    from app.ai.store import AIConfig
+    fresh = AIConfig(tmp_path / "a.json").data["generation"]
+    assert fresh == {"temperature": 0.3, "num_ctx": 4096, "num_predict": 1024, "keep_alive": "5m",
+                     "think": False, "max_concurrency": 1}
+    old = tmp_path / "b.json"
+    old.write_text(json.dumps({"generation": {"temperature": None, "num_ctx": None, "keep_alive": None,
+                                              "max_concurrency": 1}}))
+    assert AIConfig(old).data["generation"] == fresh
+    chosen = tmp_path / "c.json"
+    chosen.write_text(json.dumps({"generation": {"temperature": 0.7, "num_ctx": 8192, "keep_alive": None,
+                                                 "max_concurrency": 2}}))
+    g = AIConfig(chosen).data["generation"]
+    assert g["temperature"] == 0.7 and g["num_ctx"] == 8192 and g["num_predict"] == 1024 and g["think"] is False
 
 
 def test_frontend_served_with_web_types_even_if_registry_says_text_plain():

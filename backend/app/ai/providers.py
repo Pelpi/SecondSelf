@@ -412,10 +412,32 @@ def _slot(n: int) -> threading.BoundedSemaphore:
         return _SLOTS[n]
 
 
+_THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.S)
+
+
+def strip_thinking(text: str) -> str:
+    """Remove a reasoning block some models write inline (``<think>…</think>``)."""
+    return _THINK_BLOCK.sub("", text or "").lstrip()
+
+
 class Ollama(Provider):
+    """Native Ollama API (``/api/chat``, ``/api/embed``).
+
+    Reasoning models (e.g. Qwen 3 / 3.5) "think" before answering. With a small output
+    budget the thinking can use every token and leave the answer empty, so:
+
+    * ``think`` is sent at the top level of the payload (never inside ``options``),
+      ``false`` by default; a model that does not support it gets the request again without it;
+    * the answer is read from ``message.content`` only: ``message.thinking`` is never shown;
+    * an inline ``<think>`` block is removed, in the full reply and while streaming;
+    * ``num_predict`` and ``num_ctx`` come from the generation settings (initial values
+      tuned for qwen3.5:4b on a 12 GB GPU: 1024 and 4096), and an answer cut off before any
+      content is reported as such instead of being returned empty.
+    """
     kind = "ollama"
     native_structured = True
     generation: dict = {}
+    read_timeout = 300.0            # the first request also loads the model into memory
 
     def _gen(self, key: str):
         v = (self.generation or {}).get(key)
@@ -423,6 +445,10 @@ class Ollama(Provider):
 
     def _limit(self) -> threading.BoundedSemaphore:
         return _slot(self._gen("max_concurrency") or 1)
+
+    def _client(self) -> httpx.Client:
+        return httpx.Client(timeout=httpx.Timeout(self.read_timeout, connect=10.0), transport=TRANSPORT,
+                            headers=self.headers())
 
     def headers(self) -> dict:
         h = {"content-type": "application/json"}
@@ -439,12 +465,20 @@ class Ollama(Provider):
             out.append(ModelInfo(name, name, caps))
         return out
 
+    def _predict(self, max_tokens: int) -> int:
+        """Output budget: the caller's need, capped by the configured num_predict."""
+        cap = self._gen("num_predict")
+        return min(int(max_tokens), int(cap)) if cap else int(max_tokens)
+
     def _payload(self, messages, model, system, max_tokens, temperature, stream) -> dict:
         msgs = ([{"role": "system", "content": system}] if system else []) + messages
-        options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
+        options: dict[str, Any] = {"temperature": temperature, "num_predict": self._predict(max_tokens)}
         if self._gen("num_ctx"):
             options["num_ctx"] = int(self._gen("num_ctx"))
-        payload = {"model": model, "messages": msgs, "stream": stream, "options": options}
+        payload: dict[str, Any] = {"model": model, "messages": msgs, "stream": stream, "options": options}
+        think = (self.generation or {}).get("think", False)
+        if think is not None:                       # None = leave it to the model
+            payload["think"] = bool(think)          # top level, as the native API expects
         if self._gen("keep_alive") is not None:
             payload["keep_alive"] = self._gen("keep_alive")
         return payload
@@ -453,34 +487,100 @@ class Ollama(Provider):
         t = self._gen("temperature")
         return float(t) if t is not None else default
 
+    @staticmethod
+    def _no_think_support(e: ProviderError) -> bool:
+        return "think" in str(e).lower() and (e.status or 400) < 500
+
+    def _post_chat(self, payload: dict) -> dict:
+        try:
+            return self._request("POST", "/api/chat", payload)
+        except ProviderError as e:
+            if "think" in payload and self._no_think_support(e):
+                return self._request("POST", "/api/chat", {k: v for k, v in payload.items() if k != "think"})
+            raise
+
+    def _content(self, data: dict) -> str:
+        msg = data.get("message") or {}
+        text = strip_thinking(msg.get("content") or "")
+        if not text.strip() and data.get("done_reason") == "length":
+            raise ProviderError("Il modello ha esaurito i token di risposta prima di scrivere il testo "
+                                "(spesso succede quando «ragiona» a lungo). Aumenta «Token di risposta» "
+                                "nelle impostazioni AI o lascia il ragionamento disattivato.")
+        return text
+
     def chat(self, messages, model, system="", max_tokens=2048, temperature=0.3) -> str:
         with self._limit():
-            data = self._request("POST", "/api/chat", self._payload(messages, model, system, max_tokens,
-                                                                    self._temp(temperature), False))
-        return (data.get("message") or {}).get("content", "")
+            data = self._post_chat(self._payload(messages, model, system, max_tokens, self._temp(temperature), False))
+        return self._content(data)
 
     def stream(self, messages, model, system="", max_tokens=2048, temperature=0.3) -> Iterator[str]:
         with self._limit():
-            yield from self._stream(messages, model, system, max_tokens, self._temp(temperature))
+            payload = self._payload(messages, model, system, max_tokens, self._temp(temperature), True)
+            try:
+                yield from self._stream(payload)
+            except ProviderError as e:
+                if "think" in payload and self._no_think_support(e):
+                    yield from self._stream({k: v for k, v in payload.items() if k != "think"})
+                else:
+                    raise
 
-    def _stream(self, messages, model, system, max_tokens, temperature) -> Iterator[str]:
-        for line in self._stream_lines("/api/chat", self._payload(messages, model, system, max_tokens, temperature, True)):
+    def _stream(self, payload: dict) -> Iterator[str]:
+        """Yields answer text only. Thinking (``message.thinking`` or an inline ``<think>`` block)
+        is dropped as it arrives."""
+        inside = False          # within an inline <think> block
+        started = False         # some answer text was produced
+        buf = ""
+        done_reason = None
+        for line in self._stream_lines("/api/chat", payload):
             try:
                 ev = json.loads(line)
             except ValueError:
                 continue
             if ev.get("error"):
-                raise ProviderError(f"Ollama: {str(ev['error'])[:200]}")
-            piece = (ev.get("message") or {}).get("content")
-            if piece:
-                yield piece
+                raise ProviderError(f"Ollama: {str(ev['error'])[:200]}", 400)
+            if ev.get("done"):
+                done_reason = ev.get("done_reason")
+            piece = (ev.get("message") or {}).get("content") or ""
+            if not piece:
+                continue
+            buf += piece
+            out = ""
+            while buf:
+                if inside:
+                    end = buf.find("</think>")
+                    if end < 0:
+                        buf = buf[-8:] if len(buf) > 8 else buf   # keep a possible partial tag
+                        break
+                    buf, inside = buf[end + 8:], False
+                    continue
+                start = buf.find("<think>")
+                if start < 0:
+                    keep = 0                              # hold back a possible partial "<think"
+                    for n in range(min(6, len(buf)), 0, -1):
+                        if "<think>".startswith(buf[-n:]):
+                            keep = n
+                            break
+                    out, buf = out + buf[:len(buf) - keep], buf[len(buf) - keep:]
+                    break
+                out, buf, inside = out + buf[:start], buf[start + 7:], True
+            if not started:
+                out = out.lstrip()
+            if out:
+                started = True
+                yield out
+        if buf and not inside:
+            started = True
+            yield buf
+        if not started and done_reason == "length":
+            raise ProviderError("Il modello ha esaurito i token di risposta prima di scrivere il testo. "
+                                "Aumenta «Token di risposta» nelle impostazioni AI o lascia il ragionamento disattivato.")
 
     def structured(self, messages, model, schema, name="result", system="", max_tokens=4096) -> Any:
         p = self._payload(messages, model, system, max_tokens, 0.0, False)
         p["format"] = schema
         with self._limit():
-            data = self._request("POST", "/api/chat", p)
-        return extract_json((data.get("message") or {}).get("content", ""))
+            data = self._post_chat(p)
+        return extract_json(self._content(data))
 
     def embed(self, texts, model) -> list[list[float]]:
         payload: dict[str, Any] = {"model": model, "input": texts}
