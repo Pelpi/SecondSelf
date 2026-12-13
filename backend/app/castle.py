@@ -854,13 +854,18 @@ class Castle:
                 if not self._free(d, x, z, s, None):
                     continue
                 r = math.hypot(x, z)
+                # seen from the default camera (from +x, +z): a building right in front of the
+                # castle would hide it and one right behind it would be hidden, so the sides
+                # of the view come first
+                lateral = abs(x * 0.78 - z * 0.62)
+                hidden = 0.0 if lateral > 8.5 else 4.0
                 if small and houses:
-                    cost = min(math.hypot(x - o["position"]["x"], z - o["position"]["z"]) for o in houses)
+                    cost = min(math.hypot(x - o["position"]["x"], z - o["position"]["z"]) for o in houses) + hidden
                 elif small:
-                    cost = abs(r - 13.5) + (0.0 if z < 0 else 2.0)
+                    cost = abs(r - 13.5) + hidden
                 else:
                     near = min((math.hypot(x - o["position"]["x"], z - o["position"]["z"]) for o in towers), default=99)
-                    cost = abs(r - 11.5) + (6.0 if near < 7 else 0.0) + (0.0 if z < 2 else 1.5)
+                    cost = abs(r - 11.5) + (6.0 if near < 7 else 0.0) + hidden
                 cands.append((round(cost, 3), round(r, 3), x, z))
         if not cands:
             raise CastleError("Non c'è più spazio libero sull'isola: archivia o sposta un edificio.")

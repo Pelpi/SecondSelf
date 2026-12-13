@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import { api, ApiError, docUrl, type Doc, type DocSummary } from "../lib/api";
 import { label, t } from "../lib/i18n";
-import { ORIGIN_LABEL, TOWERS, towerByKey } from "../lib/towers";
+import { ORIGIN_LABEL, allBuildings, towerByKey } from "../lib/towers";
+import { useCastle } from "../lib/castle";
 import { useMeta } from "../lib/meta";
 import { useCrumbs, useShell } from "../lib/shell";
 import { roomOf, shelfMark } from "../lib/rooms";
@@ -287,6 +288,7 @@ function MiniDoc({ d, note }: { d: { id: string; title: string; type: string | n
 }
 
 export function DocumentPage() {
+  useCastle();
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -511,12 +513,12 @@ export function DocumentPage() {
               {meta.confidences.map((x) => <option key={x} value={x}>{label.confidence(x)}</option>)}
             </Select>
           </MetaRow>
-          <MetaRow k="Torre">
-            <Select className={inlineSelect} value={doc.tower_origin === "explicit" ? doc.tower ?? "" : ""} aria-label="Torre"
+          <MetaRow k="Edificio">
+            <Select className={inlineSelect} value={doc.tower_origin === "explicit" ? doc.tower ?? "" : ""} aria-label="Torre o edificio"
               title={doc.tower ? `${towerByKey(doc.tower)?.name}: ${doc.tower_origin ? ORIGIN_LABEL[doc.tower_origin] : ""}` : undefined}
               onChange={(e) => setField("tower", e.target.value)}>
               <option value="">{doc.tower && doc.tower_origin !== "explicit" ? `${towerByKey(doc.tower)?.short} (${doc.tower_origin ? ORIGIN_LABEL[doc.tower_origin] : "automatica"})` : "Automatica"}</option>
-              {TOWERS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+              {allBuildings().map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
             </Select>
           </MetaRow>
           <MetaRow k="Categoria">

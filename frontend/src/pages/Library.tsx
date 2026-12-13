@@ -6,7 +6,8 @@ import {
 } from "lucide-react";
 import { api, type Dashboard, type DocSummary, type LibraryPage } from "../lib/api";
 import { label } from "../lib/i18n";
-import { TOWERS, towerByKey } from "../lib/towers";
+import { allBuildings, towerByKey } from "../lib/towers";
+import { useCastle } from "../lib/castle";
 import { ROOMS, roomByKey, roomOf } from "../lib/rooms";
 import { useShell } from "../lib/shell";
 import { TypeIcon, typeStyle } from "../lib/types";
@@ -68,6 +69,7 @@ function Shelf({ title, hue, count, to, docs }: { title: string; hue: string; co
 }
 
 export function LibraryPageView({ fixedView }: { fixedView?: View }) {
+  useCastle();                                  // the building filters follow the castle
   const [params, setParams] = useSearchParams();
   const { openNew } = useShell();
   const view = (fixedView ?? (params.get("view") as View) ?? "all") as View;
@@ -290,7 +292,7 @@ export function LibraryPageView({ fixedView }: { fixedView?: View }) {
             <section>
               <FacetTitle>Torri</FacetTitle>
               <div className="flex flex-col items-start">
-                {TOWERS.map((t) => {
+                {allBuildings().map((t) => {
                   const n = page.facets.towers?.find((f) => f.key === t.key)?.n;
                   return (
                     <Chip key={t.key} active={tower?.key === t.key} onClick={() => set({ tower: tower?.key === t.key ? null : t.key })} count={n ?? 0}>

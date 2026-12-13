@@ -1,8 +1,19 @@
 // The four towers of SELF CASTLE: logical views of the one knowledge base.
 // The backend assigns every document to a tower (explicit choice > vault section > words > type)
 // and returns the reason (`tower_origin`). Nothing is moved or copied because of a tower.
-import { BookOpenText, BriefcaseBusiness, Palette, KeyRound, type LucideIcon } from "lucide-react";
+import {
+  BookOpenText, BriefcaseBusiness, Camera, Code, Compass, EighthNotes, Feather, FlaskConical, Globe, Heart,
+  KeyRound, Languages, Leaf, Lightbulb, Palette, Plane, Star, Users, type LucideIcon,
+} from "lucide-react";
 import type { TowerKey, TowerOrigin } from "./api";
+import type { StructureSummary } from "./castle";
+
+/** The icons a building can carry (the names stored in castle.json). */
+export const BUILDING_ICONS: Record<string, LucideIcon> = {
+  book: BookOpenText, briefcase: BriefcaseBusiness, palette: Palette, key: KeyRound, music: EighthNotes,
+  flask: FlaskConical, globe: Globe, camera: Camera, languages: Languages, users: Users, plane: Plane,
+  lightbulb: Lightbulb, heart: Heart, code: Code, leaf: Leaf, star: Star, compass: Compass, feather: Feather,
+};
 
 export interface Tower {
   key: TowerKey;
@@ -14,6 +25,8 @@ export interface Tower {
   icon: LucideIcon;
   private: boolean;
   to: string;
+  system?: boolean;      // one of the four original towers
+  type?: string;         // building type label, for buildings made in the Workshop
 }
 
 export const TOWERS: Tower[] = [
@@ -31,10 +44,32 @@ export const TOWERS: Tower[] = [
     hue: "var(--tower-personale)", paint: ["#ddd3e6", "#a998c7", "#8a72b8"], to: "/tower/personale" },
 ];
 
-export const towerByKey = (k: string | null | undefined): Tower | undefined => TOWERS.find((t) => t.key === k);
+// The buildings of the living castle (castle.json), registered when the castle is loaded: the
+// four towers keep their identity (with the name chosen in the Workshop), the others get theirs
+// from their colours and icon.
+const BUILDINGS = new Map<string, Tower>();
+
+export function registerBuildings(list: StructureSummary[]) {
+  BUILDINGS.clear();
+  for (const s of list) {
+    const sys = TOWERS.find((t) => t.key === s.slug);
+    BUILDINGS.set(s.slug, sys ? { ...sys, name: s.name, system: true } : {
+      key: s.slug, name: s.name, short: s.name.split(/\s+/).slice(-1)[0] ?? s.name, holds: s.description || s.type_label,
+      hue: s.accent_color, paint: [s.primary_color, s.secondary_color, s.accent_color],
+      icon: BUILDING_ICONS[s.icon] ?? Star, private: s.private, to: `/tower/${s.slug}`, system: false, type: s.type_label,
+    });
+  }
+}
+
+export const towerByKey = (k: string | null | undefined): Tower | undefined =>
+  (k ? BUILDINGS.get(k) : undefined) ?? TOWERS.find((t) => t.key === k);
+
+/** Every active building known to the interface: the four towers first, then the others. */
+export const allBuildings = (): Tower[] => BUILDINGS.size ? [...BUILDINGS.values()] : TOWERS;
 
 export const ORIGIN_LABEL: Record<TowerOrigin, string> = {
   explicit: "scelta da te",
+  rule: "dalle regole di un edificio",
   section: "dalla sezione dell'archivio",
   keywords: "dalle parole del documento",
   type: "dal tipo di documento",

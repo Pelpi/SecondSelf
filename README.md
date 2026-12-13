@@ -54,6 +54,17 @@ parole del documento > tipo. Ogni documento mostra il motivo e si può spostare 
 - **Il Castello** (home): saluto, domanda a Callimaco, numeri reali, stato dell'AI e delle
   importazioni; clic su una torre per entrarci (la telecamera vola verso di essa), trascina file
   o cartelle su una torre per proporla come destinazione.
+- **Dentro gli edifici** (`/castle/<edificio>`): piani, stanze e scaffali calcolati dai tuoi
+  documenti (categoria, tag, tipo, titolo); ogni oggetto sullo scaffale è un documento reale
+  (libro, volume, pergamena, quadro, registro, schermo, audio). Clic su un oggetto: scheda con
+  anteprima, dettagli, collegamenti, "Apri il contenuto completo" e spostamento logico in un'altra
+  stanza o edificio (il file non si sposta). Navigazione assistita o libera (WASD), porte, scale,
+  briciole di pane, vista elenco ovunque.
+- **Il Laboratorio dell'Architetto** (`/workshop`): costruisci nuovi edifici (torri, case,
+  padiglioni, biblioteche, laboratori), con stanze, regole, colori ed emblema; spostali sulla
+  mappa, archiviali o ripristinali. Le quattro torri originali sono protette. Callimaco può
+  proporre un'organizzazione, che applichi solo se la approvi. Dettagli in
+  [docs/SELF_CASTLE.md](docs/SELF_CASTLE.md).
 - **Le quattro torri** (`/tower/<torre>`): conteggi, documenti recenti, progetti, preferiti, tipi,
   categorie e tag; chiedi a Callimaco solo dentro quella torre; importa direttamente lì.
 - **La Camera d'Ingresso** (`/import`): file, cartelle intere e archivi ZIP; HTML, JSONL, Excel,

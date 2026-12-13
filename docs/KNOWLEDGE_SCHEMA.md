@@ -90,6 +90,14 @@ external AI providers while "protect personal tower" is on (default).
 Imports also write `original_path` (the path inside the dropped folder or ZIP) and, for images,
 audio and video, `media` (kind, size, dimensions or duration when known).
 
+### Buildings, rooms and shelves (living castle)
+`tower` also accepts the slug of a building made in the Architect's Workshop (registry in
+`00_SYSTEM/castle.json`, see [SELF_CASTLE.md](SELF_CASTLE.md)). When absent, a building's own rules
+(categories, tags) come before the four towers' rules (`tower_origin: rule`).
+`room` (optional): id of a room of that building; `shelf` (optional): name of the shelf. Both are
+written only when you choose them; otherwise rooms and shelves are computed from category, tags,
+type and title every time they are read. Changing them never moves the file.
+
 ## Identity aspects
 `who_i_am, background, education, professional_experience, interests, personality, values,
 ambitions, strengths, weaknesses, learning_preferences, aesthetic_preferences, thinking_style, philosophy`

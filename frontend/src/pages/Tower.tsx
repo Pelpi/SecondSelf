@@ -2,18 +2,20 @@
 // comes from /api/towers/{key}; nothing is moved when a document "belongs" to a tower.
 import { useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { FolderOpen, Library, LockKeyhole, MessageCircleQuestion, Upload } from "lucide-react";
+import { DoorOpen, FolderOpen, Library, LockKeyhole, MessageCircleQuestion, Upload } from "lucide-react";
 import { api, type DocSummary, type TowerKey } from "../lib/api";
 import { filesFromDrop, handOff, hasFiles, type DroppedFile } from "../lib/drop";
 import { label } from "../lib/i18n";
 import { useCrumbs } from "../lib/shell";
 import { ORIGIN_LABEL, towerByKey } from "../lib/towers";
+import { useCastle } from "../lib/castle";
 import { useApi } from "../lib/useApi";
 import { cn } from "../lib/utils";
 import { Button, DocRow, Empty, ErrorBox, Loading, PageHeader } from "../components/ui";
 
 export function TowerPage() {
   const { key = "" } = useParams();
+  const castle = useCastle();             // buildings made in the Workshop are known once the castle is loaded
   const tower = towerByKey(key);
   const nav = useNavigate();
   const { data, error } = useApi(() => api.tower(key, 10), [key]);
@@ -21,7 +23,7 @@ export function TowerPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   useCrumbs(tower ? [{ label: tower.name }] : null, [key]);
-  if (!tower) return <Navigate to="/" replace />;
+  if (!tower) return castle ? <Navigate to="/" replace /> : <Loading />;
 
   const sendToChamber = (files: DroppedFile[]) => {
     if (!files.length) return;
@@ -37,14 +39,15 @@ export function TowerPage() {
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); setOver(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
       onDrop={async (e) => { if (!hasFiles(e)) return; e.preventDefault(); setOver(false); sendToChamber(await filesFromDrop(e.dataTransfer)); }}>
-      <PageHeader kicker="Le quattro torri" hue={tower.hue}
+      <PageHeader kicker={tower.system === false ? `${tower.type ?? "Edificio"}, vista elenco` : "Le quattro torri, vista elenco"} hue={tower.hue}
         title={<span className="flex items-center gap-4"><span className="flex size-12 items-center justify-center rounded-full border-2" style={{ borderColor: tower.hue, color: tower.hue }}><Icon className="size-6" /></span>{tower.name}</span>}
         subtitle={tower.holds}
         actions={<>
+          <Button variant="primary" onClick={() => nav(`/castle/${encodeURIComponent(tower.key)}`)}><DoorOpen className="size-3.5" /> Entra: piani e stanze</Button>
           <Button onClick={() => nav(`/assistant?tower=${tower.key}`)}><MessageCircleQuestion className="size-3.5" /> Chiedi a Callimaco in questa torre</Button>
           <Button onClick={() => fileInput.current?.click()}><Upload className="size-3.5" /> Importa qui</Button>
           <Button onClick={() => folderInput.current?.click()}><FolderOpen className="size-3.5" /> Importa una cartella</Button>
-          <Link to={lib("")}><Button variant="primary"><Library className="size-3.5" /> Apri nell'archivio</Button></Link>
+          <Link to={lib("")}><Button><Library className="size-3.5" /> Apri nell'archivio</Button></Link>
         </>} />
       <input ref={fileInput} type="file" multiple hidden onChange={(e) => { fromInput(e.target.files); e.target.value = ""; }} />
       <input ref={folderInput} type="file" multiple hidden onChange={(e) => { fromInput(e.target.files); e.target.value = ""; }}

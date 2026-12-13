@@ -33,6 +33,8 @@ const MemoryPage = named(() => import("./pages/Memory"), "MemoryPage");
 const BridgePage = named(() => import("./pages/Bridge"), "BridgePage");
 const MaintenancePage = named(() => import("./pages/Maintenance"), "MaintenancePage");
 const TowerPage = named(() => import("./pages/Tower"), "TowerPage");
+const InsidePage = named(() => import("./pages/Inside"), "InsidePage");
+const WorkshopPage = named(() => import("./pages/Workshop"), "WorkshopPage");
 
 function useTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ss-theme") ?? "dark");
@@ -103,6 +105,8 @@ export function App() {
                   <Routes location={loc}>
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/tower/:key" element={<TowerPage />} />
+                    <Route path="/castle/:slug" element={<InsidePage />} />
+                    <Route path="/workshop" element={<WorkshopPage />} />
                     <Route path="/inbox" element={<Inbox />} />
                     <Route path="/library" element={<LibraryPageView />} />
                     <Route path="/favorites" element={<LibraryPageView fixedView="favorites" />} />

@@ -146,6 +146,21 @@ See [SELF_CASTLE.md](SELF_CASTLE.md) for the audit, map, plan and limits.
 - Git repositories are imported as folders of files (history is not read)
 - Vault section names stay as they are (Italian/English mix); towers are views on top of them
 
+## The living knowledge castle ✅
+See [SELF_CASTLE.md](SELF_CASTLE.md) §7–14.
+- [x] Building registry in the vault (`castle.json`, versioned history), four original towers protected
+- [x] Exterior: dynamic buildings with distinct architecture, paths and footbridges, fast fly-in through the door
+- [x] Interiors: floors, rooms, doors, stairs, furniture by room kind, bookcases with real documents as objects
+- [x] Assisted and free (WASD) navigation, breadcrumbs, list view everywhere, deep links to shelf and document
+- [x] Document card in the room: preview, details, links, logical move to another room or building
+- [x] Architect's Workshop: create, edit, rooms and rules, map move, archive, restore, delete (documents kept)
+- [x] Callimaco: castle places and source locations, "organize this structure" proposal with approval
+- [x] Ollama: think off at top level, num_ctx 4096, num_predict 1024, temperature 0.3, keep_alive 5m
+
+### Not done in the living castle (honest list)
+- One room layout per floor (furniture and materials vary, the plan does not); no free floor-plan editor
+- At most 8 shelves per room (small groups are merged)
+
 ## Phase 4 — Reliability
 - [ ] Automatic + manual backups (zip of the vault, in the state folder), backup history, restore
 - [ ] Integrity checks (YAML validity, broken links, duplicate ids, orphan history)

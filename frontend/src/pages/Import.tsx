@@ -4,7 +4,8 @@ import { AlertTriangle, CheckCircle2, FileUp, FolderOpen, History, Paperclip, Sp
 import { api, docUrl, type Confidence, type ImportClassification, type ImportPreview, type ImportResult, type TowerKey } from "../lib/api";
 import { ai } from "../lib/ai";
 import { filesFromDrop, hasFiles, takeHandOff, type DroppedFile } from "../lib/drop";
-import { TOWERS, towerByKey } from "../lib/towers";
+import { allBuildings, towerByKey } from "../lib/towers";
+import { activeStructures, useCastle } from "../lib/castle";
 import { useApproval } from "../components/Approval";
 import { label } from "../lib/i18n";
 import { useMeta } from "../lib/meta";
@@ -38,6 +39,8 @@ export function ImportPage() {
 }
 
 function FileImport() {
+  const castle = useCastle();
+  const buildingOptions = allBuildings().filter((t) => !castle || activeStructures(castle).some((s) => s.slug === t.key));
   const meta = useMeta();
   const run = useApproval();
   const [rows, setRows] = useState<Row[]>([]);
@@ -210,10 +213,10 @@ function FileImport() {
                   {!done && (
                     <div className="grid gap-3 border-t border-line px-4 py-3 md:grid-cols-[2fr_1fr_1fr_1fr]">
                       <div className="md:col-span-4 flex flex-wrap items-end gap-3">
-                        <Field label="Torre" className="min-w-[220px]">
+                        <Field label="Torre o edificio" className="min-w-[220px]">
                           <Select className="w-full" value={r.tower} onChange={(e) => update(r.p.token, { tower: e.target.value as TowerKey | "", towerWhy: e.target.value ? "Scelta da te." : "" })}>
                             <option value="">Lascia decidere all'archivio</option>
-                            {TOWERS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+                            {buildingOptions.map((t) => <option key={t.key} value={t.key}>{t.name}{t.system === false ? ` (${t.type})` : ""}</option>)}
                           </Select>
                         </Field>
                         <p className="min-w-0 flex-1 pb-2 text-[12px] text-subtle">

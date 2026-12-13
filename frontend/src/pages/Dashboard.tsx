@@ -6,13 +6,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowUpRight, BookOpen, Bot, Cpu, Feather, FileUp, History, Lock, Plus, RotateCcw, Search, Sparkles, Star, Upload } from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, Cpu, DoorOpen, Feather, FileUp, Hammer, History, Lock, Plus, RotateCcw, Search, Sparkles, Star, Upload } from "lucide-react";
 import { api, docUrl, type DocSummary, type TowerKey } from "../lib/api";
 import { ai, type AIStatus } from "../lib/ai";
 import { label } from "../lib/i18n";
 import { useShell } from "../lib/shell";
 import { roomOf } from "../lib/rooms";
-import { TOWERS, towerByKey } from "../lib/towers";
+import { allBuildings, towerByKey, type Tower } from "../lib/towers";
+import { activeStructures, useCastle } from "../lib/castle";
 import { markOpening } from "../lib/transition";
 import { TypeIcon } from "../lib/types";
 import { useApi, useDataChanged } from "../lib/useApi";
@@ -62,12 +63,17 @@ export function Dashboard() {
   const nav = useNavigate();
   const { data, reload } = useApi(api.dashboard);
   const [aiStatus, setAiStatus] = useState<AIStatus | null | "error">(null);
+  const castleInfo = useCastle();
+  const buildings = useMemo(() => activeStructures(castleInfo), [castleInfo]);
+  const cards: Tower[] = useMemo(() => (castleInfo ? allBuildings() : []).filter((t) => buildings.some((b) => b.slug === t.key)), [castleInfo, buildings]);
   const [shelves, setShelves] = useState<Record<string, DocSummary[]>>({});
   const loadShelves = useCallback(async () => {
-    const res = await Promise.all(TOWERS.map((t) => api.tower(t.key, 3).catch(() => null)));
-    setShelves(Object.fromEntries(TOWERS.map((t, i) => [t.key, res[i]?.recent ?? []])));
-  }, []);
-  useEffect(() => { loadShelves(); ai.status().then(setAiStatus).catch(() => setAiStatus("error")); }, [loadShelves]);
+    const keys = buildings.slice(0, 16).map((b) => b.slug);
+    const res = await Promise.all(keys.map((k) => api.tower(k, 3).catch(() => null)));
+    setShelves(Object.fromEntries(keys.map((k, i) => [k, res[i]?.recent ?? []])));
+  }, [buildings]);
+  useEffect(() => { ai.status().then(setAiStatus).catch(() => setAiStatus("error")); }, []);
+  useEffect(() => { loadShelves(); }, [loadShelves]);
   useDataChanged(useCallback(() => { reload(); loadShelves(); }, [reload, loadShelves]));
   const [recentTab, setRecentTab] = useState<"modified" | "created">("modified");
   const webgl = useMemo(() => hasWebGL(), []);
@@ -76,12 +82,10 @@ export function Dashboard() {
   const [target, setTarget] = useState<Target>(null);
   const [question, setQuestion] = useState("");
 
-  const castleData: CastleData = useMemo(() => ({
-    towers: (data?.towers ?? []).map((t) => ({ key: t.key, name: t.label, count: t.n, last: t.last })),
-    total: data?.metrics.documents ?? 0,
-  }), [data]);
+  const castleData: CastleData = useMemo(() => ({ buildings, total: data?.metrics.documents ?? 0 }), [buildings, data]);
 
-  const openTower = useCallback((k: TowerKey | "keep") => nav(k === "keep" ? "/library" : `/tower/${k}`), [nav]);
+  // a click on a building flies to its door and enters it; the keep opens the Great Archive (the library)
+  const openTower = useCallback((k: TowerKey | "keep") => nav(k === "keep" ? "/library" : `/castle/${encodeURIComponent(k)}`), [nav]);
 
   // drag-and-drop onto the castle (3D picking, or the SVG element under the pointer)
   const pick = (e: React.DragEvent): Target => {
@@ -140,8 +144,8 @@ export function Dashboard() {
         {dragging && (
           <div className="pointer-events-none absolute inset-3 z-20 flex items-end justify-center rounded-[10px] border-2 border-dashed border-accent/60 bg-accent-soft/40 pb-6">
             <div className="rounded-[6px] border border-line bg-surface px-4 py-2 text-[13px] shadow-sm">
-              {dropTower ? <>Rilascia sulla <b style={{ color: dropTower.hue }}>{dropTower.name}</b>: sarà la torre proposta per questi file.</>
-                : <>Rilascia nel castello per portare i file alla Camera d'Ingresso. Puoi anche puntare una torre.</>}
+              {dropTower ? <>Rilascia su <b style={{ color: dropTower.hue }}>{dropTower.name}</b>: sarà l'edificio proposto per questi file.</>
+                : <>Rilascia nel castello per portare i file alla Camera d'Ingresso. Puoi anche puntare una torre o un edificio.</>}
             </div>
           </div>
         )}
@@ -164,7 +168,7 @@ export function Dashboard() {
                 <>Il castello è costruito e le torri sono vuote. Nulla viene inventato: ogni documento lo porti tu, scrivendo, importando o partendo da bozze guidate.</>
               ) : (
                 <>
-                  Le quattro torri custodiscono {m.documents} {m.documents === 1 ? "documento" : "documenti"}.{" "}
+                  {buildings.length > 4 ? `Le torri e gli edifici del castello custodiscono` : "Le quattro torri custodiscono"} {m.documents} {m.documents === 1 ? "documento" : "documenti"}.{" "}
                   {last ? <>L'ultimo aperto è <Link to={docUrl(last.id)} state={{ peek: last }} className="italic text-fg transition-colors hover:text-accent">{last.title}</Link>, {relativeTime(last.opened_at)}.</>
                     : m.inbox > 0 ? <>Nello Scriptorium ci sono scritti in attesa di essere catalogati.</> : null}
                 </>
@@ -192,6 +196,7 @@ export function Dashboard() {
                   <Button onClick={openSearch}><Search className="size-3.5" /> Cerca <Kbd>Ctrl K</Kbd></Button>
                   <Button onClick={() => nav("/import")}><Upload className="size-3.5" /> Importa</Button>
                   <Button variant="ghost" onClick={openCapture}><Feather className="size-3.5" /> Annota</Button>
+                  <Button variant="ghost" onClick={() => nav("/workshop?new=1")} title="Il Laboratorio dell'Architetto"><Hammer className="size-3.5" /> Costruisci una nuova struttura</Button>
                 </>
               )}
             </motion.div>
@@ -239,16 +244,19 @@ export function Dashboard() {
       <div className="mx-auto max-w-[1440px] px-6 md:px-10">
         {/* ---------- The four towers ---------- */}
         <section className="pt-14" aria-labelledby="towers-title">
-          <div className="mb-6 flex items-end justify-between gap-4">
-            <h2 id="towers-title" className="font-display text-[40px] leading-none">Le quattro torri</h2>
-            <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Viste dello stesso archivio: ogni documento sta in una torre, nessun file viene spostato o copiato.</p>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <h2 id="towers-title" className="font-display text-[40px] leading-none">{cards.length > 4 ? "Le torri e gli edifici" : "Le quattro torri"}</h2>
+            <div className="flex items-center gap-4">
+              <p className="hidden max-w-sm text-right text-[12.5px] text-subtle md:block">Viste dello stesso archivio: ogni documento sta in un edificio, nessun file viene spostato o copiato.</p>
+              <Button onClick={() => nav("/workshop?new=1")}><Plus className="size-3.5" /> Costruisci una nuova struttura</Button>
+            </div>
           </div>
           <div className="grid gap-px overflow-hidden rounded-[8px] border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
-            {TOWERS.map((t, i) => {
-              const c = data.towers.find((x) => x.key === t.key);
+            {cards.map((t, i) => {
+              const c = buildings.find((x) => x.slug === t.key);
               const docs = shelves[t.key] ?? [];
               return (
-                <TowerCard key={t.key} index={i} tower={t} count={c?.n ?? 0} docs={docs}
+                <TowerCard key={t.key} index={i} tower={t} count={c?.count ?? 0} docs={docs}
                   onDropFiles={(files) => { handOff(files, t.key); nav("/import"); }} />
               );
             })}
@@ -382,7 +390,7 @@ export function Dashboard() {
 
 /** A tower on the home page: real count, the latest documents, and a drop zone for files. */
 function TowerCard({ tower: t, count, docs, index, onDropFiles }: {
-  tower: (typeof TOWERS)[number]; count: number; docs: DocSummary[]; index: number;
+  tower: Tower; count: number; docs: DocSummary[]; index: number;
   onDropFiles: (files: Awaited<ReturnType<typeof filesFromDrop>>) => void;
 }) {
   const [over, setOver] = useState(false);
@@ -398,7 +406,7 @@ function TowerCard({ tower: t, count, docs, index, onDropFiles }: {
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12px] text-subtle">
             <t.icon className="size-3.5" style={{ color: t.hue }} strokeWidth={1.8} />
-            {t.short}{t.private && <><Lock className="ml-1 size-3" /> privata</>}
+            {t.system === false ? t.type : t.short}{t.private && <><Lock className="ml-1 size-3" /> {t.system === false ? "privato" : "privata"}</>}
           </div>
           <h3 className="font-display mt-1 text-[29px] leading-[1.02]">{t.name}</h3>
         </div>
@@ -414,9 +422,14 @@ function TowerCard({ tower: t, count, docs, index, onDropFiles }: {
             </Link>
           </li>
         )) : <li className="font-read text-[14px] italic text-subtle">Ancora nessun documento. Trascina qui dei file.</li>}
+        <li className="pt-2">
+          <Link to={`/castle/${encodeURIComponent(t.key)}`} className="inline-flex items-center gap-1.5 text-[12.5px] text-subtle transition-colors hover:text-accent">
+            <DoorOpen className="size-3.5" /> Entra: piani, stanze e scaffali
+          </Link>
+        </li>
       </ul>
       {over && <div className="pointer-events-none absolute inset-2 flex items-center justify-center rounded-[6px] border-2 border-dashed text-[13px]" style={{ borderColor: t.hue, color: t.hue }}>
-        <ArrowUpRight className="mr-1 size-4" /> Importa nella {t.name}
+        <ArrowUpRight className="mr-1 size-4" /> Importa in {t.name}
       </div>}
     </motion.div>
   );

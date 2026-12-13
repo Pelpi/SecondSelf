@@ -5,7 +5,7 @@ import { TOWERS } from "../lib/towers";
 import type { CastleData } from "../three/Castle3D";
 
 // x position, base y, height, width — back towers sit higher and smaller (simple perspective).
-const LAYOUT: Record<TowerKey, { x: number; y: number; h: number; w: number }> = {
+const LAYOUT: Record<string, { x: number; y: number; h: number; w: number }> = {
   cultura: { x: 205, y: 268, h: 150, w: 46 },
   lavoro: { x: 495, y: 268, h: 138, w: 46 },
   personale: { x: 150, y: 330, h: 140, w: 58 },
@@ -13,9 +13,12 @@ const LAYOUT: Record<TowerKey, { x: number; y: number; h: number; w: number }> =
 };
 
 export function CastleFallback({ data, onOpen, dropTarget }: { data: CastleData; onOpen: (k: TowerKey | "keep") => void; dropTarget: TowerKey | "keep" | null }) {
-  const max = Math.max(1, ...data.towers.map((t) => t.count));
-  const count = (k: TowerKey) => data.towers.find((t) => t.key === k)?.count ?? 0;
+  const max = Math.max(1, ...data.buildings.map((t) => t.count));
+  const count = (k: TowerKey) => data.buildings.find((t) => t.slug === k)?.count ?? 0;
+  const name = (k: TowerKey) => data.buildings.find((t) => t.slug === k)?.name;
+  const others = data.buildings.filter((b) => !b.is_system);
   const order: TowerKey[] = ["cultura", "lavoro", "personale", "creativita"];
+  const SLOTS: [number, number][] = [[42, 380], [92, 392], [608, 392], [658, 380], [66, 424], [634, 424]];
   const key = (k: TowerKey | "keep") => (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(k); } };
   return (
     <svg viewBox="0 0 700 440" className="h-full w-full" role="group" aria-label="Il castello e le sue quattro torri">
@@ -49,7 +52,7 @@ export function CastleFallback({ data, onOpen, dropTarget }: { data: CastleData;
         const top = L.y - L.h, fill = Math.max(0.04, n / max);
         const drop = dropTarget === k;
         return (
-          <g key={k} data-tower={k} role="button" tabIndex={0} aria-label={`${t.name}: ${n} documenti`}
+          <g key={k} data-tower={k} role="button" tabIndex={0} aria-label={`${name(k) ?? t.name}: ${n} documenti`}
             onClick={() => onOpen(k)} onKeyDown={key(k)} className="group cursor-pointer outline-none">
             <rect x={L.x - L.w / 2} y={top} width={L.w} height={L.h} fill={t.paint[0]} stroke={drop ? t.hue : "var(--border-strong)"} strokeWidth={drop ? 3 : 1}
               className="transition-[stroke-width] group-hover:[stroke-width:2.5] group-focus-visible:[stroke-width:3]" />
@@ -63,6 +66,23 @@ export function CastleFallback({ data, onOpen, dropTarget }: { data: CastleData;
           </g>
         );
       })}
+      {/* buildings of the Architect's Workshop, on the shore around the castle */}
+      {others.slice(0, SLOTS.length).map((b, i) => {
+        const [x, y] = SLOTS[i], drop = dropTarget === b.slug;
+        return (
+          <g key={b.slug} data-tower={b.slug} role="button" tabIndex={0} aria-label={`${b.name}, ${b.type_label}: ${b.count} documenti`}
+            onClick={() => onOpen(b.slug)} onKeyDown={key(b.slug)} className="group cursor-pointer outline-none">
+            <rect x={x - 15} y={y - 22} width={30} height={22} fill={b.primary_color} stroke={drop ? b.accent_color : "var(--border-strong)"} strokeWidth={drop ? 3 : 1}
+              className="group-hover:[stroke-width:2.5] group-focus-visible:[stroke-width:3]" />
+            <path d={`M${x - 19} ${y - 22} L${x} ${y - 40} L${x + 19} ${y - 22} Z`} fill={b.secondary_color} />
+            <rect x={x - 4} y={y - 12} width={8} height={12} fill="var(--c-wood)" />
+            <title>{`${b.name}: ${b.count} documenti`}</title>
+          </g>
+        );
+      })}
+      {others.length > SLOTS.length && (
+        <text x={350} y={432} textAnchor="middle" fontSize={11.5} fill="var(--muted)">e altri {others.length - SLOTS.length} edifici: elencati sotto il castello</text>
+      )}
     </svg>
   );
 }

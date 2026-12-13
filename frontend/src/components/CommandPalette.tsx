@@ -3,10 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarClock, Clock, CornerDownLeft, DoorOpen, Feather, FileUp, FolderKanban, Gavel, Hash, Inbox, Library,
-  Lightbulb, Moon, Network, Plus, Search, Settings, Star, Sun, X,
+  Lightbulb, Moon, Network, Plus, Ruler, Search, Settings, Star, Sun, X,
 } from "lucide-react";
 import { MessageCircleQuestion } from "lucide-react";
-import { TOWERS } from "../lib/towers";
+import { allBuildings } from "../lib/towers";
+import { useCastle } from "../lib/castle";
 import { api, docUrl, type SearchHit } from "../lib/api";
 import { label, t } from "../lib/i18n";
 import { ROOMS } from "../lib/rooms";
@@ -41,6 +42,7 @@ export const rememberSearch = (q: string) => {
 interface Item { key: string; group: string; icon: ReactNode; title: ReactNode; text: string; sub?: ReactNode; right?: ReactNode; run: () => void }
 
 export function CommandPalette({ open, onClose, theme, toggleTheme }: { open: boolean; onClose: () => void; theme: string; toggleTheme: () => void }) {
+  const castle = useCastle();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [tags, setTags] = useState<{ tag: string; n: number }[]>([]);
@@ -86,10 +88,12 @@ export function CommandPalette({ open, onClose, theme, toggleTheme }: { open: bo
       { key: "import", group: "Crea", icon: <FileUp className="size-4" />, text: "Importa file cartelle zip camera d'ingresso", title: "Importa nella Camera d'Ingresso", run: () => go("/import") },
       { key: "dash", group: "Vai a", icon: <DoorOpen className="size-4" />, text: "Castello home dashboard", title: "Il Castello", run: () => go("/") },
       { key: "callimaco", group: "Vai a", icon: <MessageCircleQuestion className="size-4" />, text: "Callimaco bibliotecario domanda chiedi", title: "Chiedi a Callimaco", run: () => go(ql ? `/assistant?q=${encodeURIComponent(ql)}` : "/assistant") },
-      ...TOWERS.map((t) => ({
-        key: `tower-${t.key}`, group: "Vai a", text: `${t.name} torre ${t.short}`,
-        icon: <t.icon className="size-4" style={{ color: t.hue }} />, title: t.name, run: () => go(t.to),
+      ...allBuildings().filter((t) => !castle || castle.structures.some((s) => s.slug === t.key && s.archive_status === "active")).map((t) => ({
+        key: `tower-${t.key}`, group: "Vai a", text: `${t.name} torre edificio entra ${t.short} ${t.type ?? ""}`,
+        icon: <t.icon className="size-4" style={{ color: t.hue }} />, title: t.name, run: () => go(`/castle/${encodeURIComponent(t.key)}`),
       })),
+      { key: "workshop", group: "Vai a", icon: <Ruler className="size-4" />, text: "Laboratorio dell'Architetto costruisci nuova struttura edificio casa torre", title: "Il Laboratorio dell'Architetto", run: () => go("/workshop") },
+      { key: "build", group: "Crea", icon: <Ruler className="size-4" />, text: "Costruisci nuova struttura edificio", title: "Costruisci una nuova struttura", run: () => go("/workshop?new=1") },
       { key: "inbox", group: "Vai a", icon: <Inbox className="size-4" />, text: "Inbox", title: "Inbox", run: () => go("/inbox") },
       { key: "lib", group: "Vai a", icon: <Library className="size-4" />, text: "Grande Archivio libreria", title: "Il Grande Archivio", run: () => go("/library") },
       { key: "proj", group: "Vai a", icon: <FolderKanban className="size-4" />, text: "Progetti laboratorio", title: "Progetti", run: () => go("/projects") },

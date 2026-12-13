@@ -26,11 +26,15 @@ export interface Source {
   heading: string; text: string; start_line: number; end_line: number; confidence: string | null;
   created: string | null; event_date: string | null; source: string | null; tags: string[];
   score: number; similarity: number | null; reasons: string[]; tower?: string | null;
+  /** where the document stands in the castle (building → floor → room → shelf), when known */
+  location?: import("./castle").Location;
 }
 export interface ChatMessage {
   role: "user" | "assistant"; content: string; at: string; id?: string; provider?: string; model?: string;
   external?: boolean; grounded?: boolean; withheld?: number; sources?: Source[]; cited?: number[];
   invalid_citations?: number[]; followups?: string[];
+  /** places of the castle that match the question (Callimaco can open them) */
+  places?: import("./castle").Place[];
 }
 export interface Chat { id: string; title: string; created: string; updated: string; messages: ChatMessage[] }
 export interface Preview {

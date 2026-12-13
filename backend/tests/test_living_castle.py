@@ -108,6 +108,9 @@ def test_placement_never_overlaps_and_move_is_validated(client):
     for i, a in enumerate(pts):
         for b in pts[i + 1:]:
             assert math.dist(a, b) > 2.5
+    # the first buildings go to the sides of the default view, never hidden behind the castle
+    for x, z in (pts[0], pts[6]):
+        assert abs(x * 0.78 - z * 0.62) > 8.5
     houses = pts[:6]
     assert max(math.dist(houses[0], h) for h in houses) < 12           # houses form a quarter
     bad = c.post(f"/api/castle/structures/{made[0]['slug']}/move", json={"x": 0, "z": 0})

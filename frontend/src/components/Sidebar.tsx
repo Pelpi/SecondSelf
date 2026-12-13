@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, BookOpen, Bot, Brain, Castle, ChevronRight, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, Hammer, Inbox, Library, Lightbulb, Moon,
+  AlertTriangle, BookOpen, Ruler, Bot, Brain, Castle, ChevronRight, Cpu, Send, Wrench, CalendarClock, CheckCircle2, DoorOpen, Feather, Hammer, Inbox, Library, Lightbulb, Moon,
   Network, PanelLeftClose, PanelLeftOpen, RefreshCw, ScrollText, Search, Settings, Sparkles, Star, Sun, UserRound,
 } from "lucide-react";
 import { api, type Status } from "../lib/api";
 import { t } from "../lib/i18n";
-import { TOWERS } from "../lib/towers";
+import { allBuildings } from "../lib/towers";
+import { useCastle } from "../lib/castle";
 import { CastleMark } from "./CastleMark";
 import { cn, relativeTime } from "../lib/utils";
 import { useDataChanged } from "../lib/useApi";
@@ -24,6 +25,7 @@ const sections: Dept[] = [
   { to: "/graph", icon: Network, name: "Il Grafo della Conoscenza", plain: "Collegamenti tra documenti" },
   { to: "/timeline", icon: CalendarClock, name: "Le Cronache", plain: "La cronologia" },
   { to: "/projects", icon: Hammer, name: "Il Laboratorio", plain: "Progetti e idee in corso" },
+  { to: "/workshop", icon: Ruler, name: "Il Laboratorio dell'Architetto", plain: "Costruisci e riordina gli edifici" },
 ];
 // The rooms that were already in the library: all still here, one click away.
 const rooms: Dept[] = [
@@ -56,6 +58,8 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
   const [mode, setMode] = useState<Mode | null>(null);
   const loc = useLocation();
   const room = new URLSearchParams(loc.search).get("room");
+  const castle = useCastle();           // loads the castle registry at start; re-renders when it changes
+  const towers = castle ? allBuildings().filter((b) => castle.structures.some((s) => s.slug === b.key && s.archive_status === "active")) : allBuildings();
   const [roomsOpen, setRoomsOpen] = useState(() => localStorage.getItem("ss-rooms") !== "closed");
   useEffect(() => { localStorage.setItem("ss-rooms", roomsOpen ? "open" : "closed"); }, [roomsOpen]);
 
@@ -137,9 +141,10 @@ export function Sidebar({ theme, toggleTheme, collapsed, onToggle }: { theme: st
       <nav className="flex-1 overflow-y-auto px-2 pb-2">
         {item("/", Castle, t().nav.dashboard, undefined, "La home: il castello e le sue torri")}
 
-        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Le quattro torri</div> : <div className="my-2 border-t border-line" />}
+        {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">{towers.length > 4 ? "Torri ed edifici" : "Le quattro torri"}</div> : <div className="my-2 border-t border-line" />}
         <div className="space-y-px">
-          {TOWERS.map((tw) => renderDept({ to: tw.to, icon: tw.icon, name: tw.name, plain: tw.short + (tw.private ? ", privata" : ""), hue: tw.hue }))}
+          {towers.map((tw) => renderDept({ to: `/castle/${encodeURIComponent(tw.key)}`, icon: tw.icon, name: tw.name,
+            plain: (tw.system === false ? tw.type ?? "Edificio" : tw.short) + (tw.private ? (tw.system === false ? ", privato" : ", privata") : ""), hue: tw.hue }))}
         </div>
 
         {!collapsed ? <div className="font-display-italic px-2.5 pb-1 pt-4 text-[15px] text-subtle">Il castello</div> : <div className="my-2 border-t border-line" />}

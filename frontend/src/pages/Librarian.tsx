@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowUp, BookOpen, Check, Copy, CornerDownLeft, Globe, HardDrive, MessageSquarePlus, Pencil, RefreshCw, Settings2, Square, Trash2,
+  ArrowUp, BookOpen, Check, Copy, CornerDownLeft, Globe, HardDrive, MapPin, MessageSquarePlus, Pencil, RefreshCw, Settings2, Square, Trash2,
 } from "lucide-react";
 import { ai, ask, ApprovalNeeded, MODE_LABEL, visibleAnswer, type AIStatus, type Chat, type ChatMessage, type Source } from "../lib/ai";
 import { docUrl } from "../lib/api";
@@ -14,7 +14,8 @@ import { cn, formatDate } from "../lib/utils";
 import { useApproval } from "../components/Approval";
 import { Badge, Button, ErrorBox, Select, Spinner, Textarea } from "../components/ui";
 import { CallimacoPortrait, STATE_LABEL, TRUST, trustOf, type CallimacoState } from "../components/Callimaco";
-import { TOWERS, towerByKey } from "../lib/towers";
+import { allBuildings, towerByKey } from "../lib/towers";
+import { placeUrl, useCastle } from "../lib/castle";
 
 const EXAMPLES = [
   "A quali progetti sto lavorando?",
@@ -26,7 +27,6 @@ const EXAMPLES = [
 ];
 const SCOPES: Record<string, { label: string; filters: Record<string, unknown> }> = {
   all: { label: "Tutto il castello", filters: {} },
-  ...Object.fromEntries(TOWERS.map((t) => [t.key, { label: t.name, filters: { towers: [t.key] } }])),
   conversations: { label: "Conversazioni importate", filters: { sections: ["14_AI_CONTEXT"] } },
   projects: { label: "Progetti e decisioni", filters: { types: ["project", "decision"] } },
   identity: { label: "Identità e preferenze", filters: { sections: ["01_IDENTITY", "09_PREFERENCES", "08_GOALS"] } },
@@ -45,7 +45,14 @@ export function LibrarianPage() {
   const { data: chats, reload: reloadChats } = useApi(ai.chats);
   const [chat, setChat] = useState<Chat | null>(null);
   const [input, setInput] = useState(params.get("q") ?? "");
-  const [scope, setScope] = useState(() => { const t = params.get("tower"); return t && t in SCOPES ? t : "all"; });
+  const castle = useCastle();
+  const scopes = useMemo<typeof SCOPES>(() => ({
+    all: SCOPES.all,
+    ...Object.fromEntries(allBuildings().filter((t) => !castle || castle.structures.some((s) => s.slug === t.key && s.archive_status === "active"))
+      .map((t) => [t.key, { label: t.name, filters: { towers: [t.key] } }])),
+    ...SCOPES,
+  }), [castle]);
+  const [scope, setScope] = useState(() => params.get("tower") || "all");
   const [override, setOverride] = useState<string>("");
   const [streaming, setStreaming] = useState<ChatMessage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +85,7 @@ export function LibrarianPage() {
     if (!opts.regenerate && !question) return;
     setErr(null); setBusy(true); setFocusMsg(null); setActiveCite(null); setEditing(null);
     const body = { chat_id: chat?.id ?? null, question, regenerate: !!opts.regenerate, edit_index: opts.edit_index,
-      filters: SCOPES[scope].filters, override: ov };
+      filters: (scopes[scope] ?? scopes.all).filters, override: ov };
     const optimistic: Chat | null = chat ? { ...chat, messages: [...chat.messages] } : null;
     if (optimistic) {
       if (opts.regenerate) { while (optimistic.messages.length && optimistic.messages.at(-1)!.role === "assistant") optimistic.messages.pop(); }
@@ -94,7 +101,7 @@ export function LibrarianPage() {
       const out = await run((approved) => ask({ ...body, approved }, (ev) => {
         if (ev.type === "meta") {
           setStreaming({ role: "assistant", content: "", at: "", provider: ev.provider, model: ev.model, external: ev.external,
-            grounded: ev.grounded, sources: ev.sources, withheld: ev.withheld });
+            grounded: ev.grounded, sources: ev.sources, withheld: ev.withheld, places: ev.places });
           if (!chat || chat.id !== ev.chat_id) setParams({ c: ev.chat_id }, { replace: true });
         } else if (ev.type === "delta") {
           setStreaming((s) => s && { ...s, content: s.content + ev.text });
@@ -229,7 +236,7 @@ export function LibrarianPage() {
             <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-subtle">
               <label className="flex items-center gap-1.5">Cerca in
                 <Select value={scope} onChange={(e) => setScope(e.target.value)} className="h-7 text-[12px]" aria-label="Ambito della ricerca">
-                  {Object.entries(SCOPES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                  {Object.entries(scopes).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
               </label>
               {active && <span className="flex items-center gap-1">{active.local ? <HardDrive className="size-3" /> : <Globe className="size-3" />}{active.label}</span>}
@@ -299,6 +306,18 @@ function Answer({ m, streaming, selected, onSelect, onCite, last, onRegenerate, 
       {!streaming && (
         <>
           {!!m.invalid_citations?.length && <p className="mt-2 text-[12px] text-subtle">{m.invalid_citations.length === 1 ? "Rimossa una citazione che non corrispondeva" : `Rimosse ${m.invalid_citations.length} citazioni che non corrispondevano`} a nessuna fonte fornita.</p>}
+          {!!m.places?.length && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="flex items-center gap-1 text-subtle"><MapPin className="size-3.5" /> Nel castello:</span>
+              {m.places.map((p) => (
+                <Link key={`${p.kind}-${p.structure}-${p.room ?? ""}-${p.shelf ?? ""}`} to={placeUrl(p)} onClick={(e) => e.stopPropagation()}
+                  title={`Portami qui: ${p.path.join(" → ")}`}
+                  className="rounded-full border border-line px-3 py-1 text-muted transition-colors hover:border-accent hover:text-accent">
+                  {p.path.join(" → ")}{p.count !== undefined ? ` (${p.count})` : ""}
+                </Link>
+              ))}
+            </div>
+          )}
           {!!m.followups?.length && (
             <div className="mt-4 flex flex-wrap gap-2">
               {m.followups.map((q) => <button key={q} disabled={busy} onClick={(e) => { e.stopPropagation(); onFollow(q); }}
@@ -351,6 +370,12 @@ function SourcePanel({ msg, active, onPick }: { msg: ChatMessage | null; active:
                   {towerByKey(s.tower) && <span className="flex items-center gap-1"><span className="size-1.5 rounded-full" style={{ background: towerByKey(s.tower)!.hue }} />{towerByKey(s.tower)!.short}</span>}
                   <span>{label.type(s.type ?? "note")}{s.heading ? ` · ${s.heading}` : ""}</span>
                 </p>
+                {s.location?.room && (
+                  <Link to={placeUrl({ structure: s.location.structure, room: s.location.room, shelf: s.location.shelf, doc: s.doc_id })} onClick={(e) => e.stopPropagation()}
+                    className="mt-1 flex items-center gap-1 text-[11px] text-subtle hover:text-accent" title="Vai allo scaffale nel castello">
+                    <MapPin className="size-3" />{[s.location.structure_name, s.location.floor_name, s.location.room_name, s.location.shelf_name].filter(Boolean).join(" → ")}
+                  </Link>
+                )}
                 <p className={cn("font-read mt-2 text-[13.5px] leading-relaxed text-muted", active === s.n ? "" : "line-clamp-4")}>{s.text}</p>
                 <p className="mt-2 text-[11px] text-subtle">Perché: {s.reasons.join("; ") || "pertinente"}{cited ? " · citata nella risposta" : msg?.cited ? " · non citata" : ""}</p>
               </motion.div>

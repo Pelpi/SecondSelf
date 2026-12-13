@@ -14,8 +14,10 @@ export interface DocSummary {
   tower: TowerKey | null; tower_origin: TowerOrigin | null;
 }
 
-export type TowerKey = "cultura" | "lavoro" | "creativita" | "personale";
-export type TowerOrigin = "explicit" | "section" | "keywords" | "type" | "default";
+/** A building of the castle: one of the four original towers or the slug of a building made in the Workshop. */
+export type TowerKey = string;
+export type SystemTowerKey = "cultura" | "lavoro" | "creativita" | "personale";
+export type TowerOrigin = "explicit" | "rule" | "section" | "keywords" | "type" | "default";
 export interface TowerInfo { key: TowerKey; label: string; short: string; description: string; private: boolean }
 export interface TowerCount extends TowerInfo { n: number; last: string | null }
 export interface TowerPage extends TowerInfo {
