@@ -245,3 +245,24 @@ def test_ollama_payload_uses_generation_settings():
     p.generation = {}
     pl = p._payload([], "m", "", 100, p._temp(0.3), False)
     assert pl["options"] == {"temperature": 0.3, "num_predict": 100} and "keep_alive" not in pl
+
+
+def test_frontend_served_with_web_types_even_if_registry_says_text_plain():
+    """On Windows the registry often maps .js to text/plain: the page would stay blank."""
+    import mimetypes
+    import re
+    from fastapi.testclient import TestClient
+    from app import main as m
+    if not (m.FRONTEND_DIST / "index.html").exists():
+        import pytest
+        pytest.skip("interface not built")
+    mimetypes.add_type("text/plain", ".js")          # simulate the registry
+    try:
+        c = TestClient(m.create_app())
+        page = c.get("/")
+        assert page.headers["content-type"].startswith("text/html")
+        assert "no-store" in page.headers["cache-control"]
+        js = re.search(r'/assets/[^"]+\.js', page.text).group(0)
+        assert c.get(js).headers["content-type"].startswith("text/javascript")
+    finally:
+        mimetypes.add_type("text/javascript", ".js")

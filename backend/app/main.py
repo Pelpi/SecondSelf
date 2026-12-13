@@ -5,6 +5,7 @@ Binds to 127.0.0.1 by default: never exposed to the network.
 """
 from __future__ import annotations
 
+import mimetypes
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -39,6 +40,25 @@ from .ai.relations import Relations
 from .ai.service import AI
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+# Python guesses content types from the Windows registry, where ".js" is often mapped to
+# "text/plain": browsers then refuse to run the interface's module scripts and show a
+# blank page. Register the web types explicitly so the result is the same on every system.
+WEB_TYPES = (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("text/css", ".css"),
+             ("image/svg+xml", ".svg"), ("application/json", ".json"), ("application/wasm", ".wasm"),
+             ("font/woff2", ".woff2"), ("font/woff", ".woff"))
+
+
+def register_web_types() -> None:
+    for type_, ext in WEB_TYPES:
+        mimetypes.add_type(type_, ext)
+
+
+register_web_types()
+
+# The page itself is never cached (after an update it must point to the new files);
+# the hashed files under /assets never change, so they can be cached for good.
+NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
 
 
 class Runtime:
@@ -524,6 +544,7 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
 
     # -- frontend ----------------------------------------------------------------
     if FRONTEND_DIST.exists():
+        register_web_types()
         app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 
         @app.get("/{full_path:path}", include_in_schema=False)
@@ -532,8 +553,8 @@ def create_app(runtime: Optional[Runtime] = None) -> FastAPI:
                 raise HTTPException(404)
             candidate = (FRONTEND_DIST / full_path).resolve()
             if full_path and candidate.is_file() and FRONTEND_DIST in candidate.parents:
-                return FileResponse(candidate)
-            return FileResponse(FRONTEND_DIST / "index.html")
+                return FileResponse(candidate, headers=NO_CACHE)
+            return FileResponse(FRONTEND_DIST / "index.html", media_type="text/html", headers=NO_CACHE)
 
     return app
 

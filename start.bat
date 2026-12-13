@@ -27,18 +27,35 @@ if not exist backend\.venv\Scripts\python.exe (
   backend\.venv\Scripts\python -m pip install --disable-pip-version-check -q -r backend\requirements.txt || goto :fail
 )
 
-if not exist frontend\dist\index.html (
+REM Ricompila l'interfaccia se manca o se i sorgenti sono piu' recenti della versione compilata
+REM (per esempio dopo un aggiornamento): una versione vecchia puo' mostrare una pagina bianca.
+set "BUILD=0"
+if not exist frontend\dist\index.html set "BUILD=1"
+if "%BUILD%"=="0" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=(Get-Item 'frontend\dist\index.html').LastWriteTime; $n=(Get-ChildItem 'frontend\src','frontend\public','frontend\index.html','frontend\package.json' -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime; if ($n -gt $d) { exit 1 } else { exit 0 }" >nul 2>nul
+  if errorlevel 1 set "BUILD=1"
+)
+if "%BUILD%"=="1" (
   where npm >nul 2>nul
   if errorlevel 1 (
-    echo [!] Node.js non trovato: serve solo per compilare l'interfaccia la prima volta.
-    echo     Installalo da https://nodejs.org/ ^(versione LTS^) e rilancia start.bat
-    goto :fail
+    if exist frontend\dist\index.html (
+      echo [!] L'interfaccia andrebbe ricompilata ma Node.js non e' installato: uso la versione gia' compilata.
+    ) else (
+      echo [!] Node.js non trovato: serve solo per compilare l'interfaccia.
+      echo     Installalo da https://nodejs.org/ ^(versione LTS^) e rilancia start.bat
+      goto :fail
+    )
+  ) else (
+    echo Compilo l'interfaccia...
+    pushd frontend
+    if not exist node_modules\.bin\vite.cmd (
+      call npm install --no-audit --no-fund || (popd & goto :fail)
+    ) else (
+      call npm install --no-audit --no-fund >nul 2>nul
+    )
+    call npm run build || (popd & goto :fail)
+    popd
   )
-  echo Compilo l'interfaccia ^(solo la prima volta^)...
-  pushd frontend
-  call npm install --no-audit --no-fund || (popd & goto :fail)
-  call npm run build || (popd & goto :fail)
-  popd
 )
 
 cd backend
